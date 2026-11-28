@@ -41,7 +41,7 @@ data class Sale(
 @Entity(
     tableName = "sale_items",
     foreignKeys = [ForeignKey(entity = Sale::class, parentColumns = ["id"], childColumns = ["saleId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("saleId"), Index("medicineId")]
+    indices = [Index("saleId"), Index("medicineId"), Index(value = ["remoteId"], unique = true)]
 )
 data class SaleItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -50,7 +50,8 @@ data class SaleItem(
     val medicineName: String,
     val unitPrice: Double,
     val quantity: Int,
-    val lineTotal: Double
+    val lineTotal: Double,
+    val remoteId: String? = null
 )
 
 data class SaleLineRequest(val medicineId: Long, val quantity: Int)
