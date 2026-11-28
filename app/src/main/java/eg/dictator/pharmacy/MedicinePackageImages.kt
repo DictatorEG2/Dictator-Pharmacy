@@ -28,12 +28,12 @@ internal object MedicinePackageImages {
         },
         Match(setOf("betadine", "بيتادين"), "Betadine.jpg") { name ->
             (name.contains("30ml") || name.contains("30 ml") || name.contains("٣٠")) &&
-                (name.contains("solution") || name.contains("محلول") || name == "betadine")
+                (name.contains("solution") || name.contains("محلول"))
         },
         Match(setOf("canesten", "كانستين"), "Canesten.jpg") { name ->
             (name.contains("50g") || name.contains("50 g") || name.contains("٥٠")) &&
                 (name.contains("1%") || name.contains("1 %") || name.contains("١٪")) &&
-                (name.contains("cream") || name.contains("كريم") || name == "canesten")
+                (name.contains("cream") || name.contains("كريم"))
         },
         Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg") { name ->
             (name.contains("875") && name.contains("125")) || name.contains("1g") ||
@@ -46,7 +46,7 @@ internal object MedicinePackageImages {
             name.contains("10mg") || name.contains("10 mg") || name.contains("١٠")
         },
         Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg") { name ->
-            name == "avodart" || name.contains("0.5mg") || name.contains("0.5 mg") ||
+            name.contains("0.5mg") || name.contains("0.5 mg") ||
                 name.contains("٠٫٥")
         },
         Match(setOf("ciproxine", "سيبروكسين"), "Ciproxine 500.JPG") { name ->
@@ -59,7 +59,7 @@ internal object MedicinePackageImages {
             name.contains("200ml") || name.contains("200 ml") || name.contains("٢٠٠")
         },
         Match(setOf("fucicort", "فيوسيكورت"), "Fucicort 20 g crm.jpg") { name ->
-            name.contains("20g") || name.contains("20 g") || name.contains("٢٠")
+            (name.contains("20g") || name.contains("20 g") || name.contains("٢٠")) && (name.contains("cream") || name.contains("كريم") || name.contains("crm"))
         },
         Match(setOf("fromilid", "فروميلد"), "Fromilid 500 mg tbl.jpg") { name ->
             name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
