@@ -31,6 +31,7 @@ jobs:
           mkdir -p audit
           curl --fail --location --retry 3 --output audit/mendeley-3900-dataset-page.html https://data.mendeley.com/datasets/bjy2svvmn8/1
           curl --fail --location --retry 3 --output audit/mendeley-2000-dataset-page.html https://data.mendeley.com/datasets/bsmy5jjysy/3
+          curl --fail --location --retry 3 --output audit/mendeley-dataset-page-bundle.js "https://data.mendeley.com/datasets/bundle.js?c2c2cda645a5424c6f37"
           curl --fail --location --retry 3 --output /tmp/eg_drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
           python -m pip install --disable-pip-version-check rapidfuzz
           python - <<'PY'
@@ -135,6 +136,10 @@ jobs:
                       excerpts.append(raw[max(0,i-180):min(len(raw),i+350)].replace("\n"," "))
                       start = i + len(needle)
               p.with_suffix(".snippets.txt").write_text("\n\n".join(excerpts),encoding="utf-8")
+          # Extract endpoint-like strings from the public page bundle for download-route investigation.
+          bundle = pathlib.Path("audit/mendeley-dataset-page-bundle.js").read_text(encoding="utf-8",errors="ignore")
+          patterns = set(re.findall(r"""["'`]([^"'\`]{0,180}(?:dataset|file|download|zip)[^"'\`]{0,180})["'`]""", bundle, flags=re.I))
+          pathlib.Path("audit/mendeley-bundle-endpoint-candidates.txt").write_text("\\n".join(sorted(patterns))+"\\n",encoding="utf-8")
           print(json.dumps(summary,ensure_ascii=False))
           PY
 
