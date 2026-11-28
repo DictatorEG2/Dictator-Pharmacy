@@ -32,6 +32,7 @@ Last updated: 2026-11-28
 - Cloud sync backend with pharmacy/device identity, manager/staff enrollment and approval, medicine/inventory/customer/sales APIs.
 - Sales detail batch endpoint `GET /v1/sales/details?ids=...` (maximum 20 IDs), scoped to the authenticated pharmacy.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
+- Cloud catalogue and sales refresh now consume bounded 20-record pages instead of materializing every remote record in one list. Medicine sync fetches existing local rows once per page and writes each page in a batch.
 - GitHub Releases update-check/download/install flow via FileProvider is present in `AppUpdater.kt`.
 - Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. A GitHub Actions build for the hardening passed; a newer build covering reconnect checks is pending.
 - Backend medicine image URLs now require HTTPS and reject embedded URL credentials.
@@ -43,6 +44,7 @@ Last updated: 2026-11-28
 - Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
 - The current Actions workflow builds a Debug APK on PRs. The Worker deploy job only runs on pushes to `main`; it was skipped in the latest PR run.
 - Cloudflare production Worker deployment and production D1 migration state are not confirmed. Migration `0005_sale_discounts.sql` was previously identified as not yet applied; verify before deploying code that depends on it. Do not rerun migrations 0001–0004.
+- Medicine refresh still performs page-by-page synchronization and needs failure-injection tests to confirm recovery after a partial network interruption.
 - Offline outbox/retry is incomplete. Medicine catalogue browsing is local, but sales, stock mutations, and debts currently depend on server connectivity.
 - Encrypted backup/restore is incomplete.
 - PDF, Excel, and Word export is incomplete.
