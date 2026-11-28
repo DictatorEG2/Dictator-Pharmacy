@@ -20,54 +20,54 @@ internal object MedicinePackageImages {
     }
 
     private val matches = listOf(
-        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG") { name ->
+        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG", accepts = { name ->
             name.contains("25mg") || name.contains("25 mg") || name.contains("٢٥")
-        },
-        Match(setOf("bactroban", "باكتروبان"), "Bactroban.JPG") { name ->
+        }),
+        Match(setOf("bactroban", "باكتروبان"), "Bactroban.JPG", accepts = { name ->
             (name.contains("20mg") || name.contains("2%") || name.contains("20 mg") || name.contains("٢٪")) &&
                 (name.contains("ointment") || name.contains("مرهم") || name.contains("pomada"))
-        },
-        Match(setOf("betadine", "بيتادين"), "Betadine.jpg") { name ->
+        }),
+        Match(setOf("betadine", "بيتادين"), "Betadine.jpg", accepts = { name ->
             (name.contains("30ml") || name.contains("30 ml") || name.contains("٣٠")) &&
                 (name.contains("solution") || name.contains("محلول"))
-        },
-        Match(setOf("canesten", "كانستين"), "Canesten.jpg") { name ->
+        }),
+        Match(setOf("canesten", "كانستين"), "Canesten.jpg", accepts = { name ->
             (name.contains("50g") || name.contains("50 g") || name.contains("٥٠")) &&
                 (name.contains("1%") || name.contains("1 %") || name.contains("١٪")) &&
                 (name.contains("cream") || name.contains("كريم"))
-        },
-        Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg") { name ->
+        }),
+        Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg", accepts = { name ->
             (name.contains("875") && name.contains("125")) || name.contains("1g") ||
                 name.contains("1 g") || name.contains("1000mg") || name.contains("1000 mg")
-        },
-        Match(setOf("betaserc", "بيتاسيرك"), "Betaserc 24 mg tbl.jpg") { name ->
+        }),
+        Match(setOf("betaserc", "بيتاسيرك"), "Betaserc 24 mg tbl.jpg", accepts = { name ->
             name.contains("24mg") || name.contains("24 mg") || name.contains("٢٤")
-        },
-        Match(setOf("buspar", "بوسبار"), "Buspar.jpg") { name ->
+        }),
+        Match(setOf("buspar", "بوسبار"), "Buspar.jpg", accepts = { name ->
             name.contains("10mg") || name.contains("10 mg") || name.contains("١٠")
-        },
-        Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg") { name ->
+        }),
+        Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg", accepts = { name ->
             name.contains("0.5mg") || name.contains("0.5 mg") ||
                 name.contains("٠٫٥")
-        },
-        Match(setOf("ciproxine", "سيبروكسين"), "Ciproxine 500.JPG") { name ->
+        }),
+        Match(setOf("ciproxine", "سيبروكسين"), "Ciproxine 500.JPG", accepts = { name ->
             name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
-        },
-        Match(setOf("amlator", "أمليتور", "امليتور"), "Amlator 10-5 mg tbl.jpg") { name ->
+        }),
+        Match(setOf("amlator", "أمليتور", "امليتور"), "Amlator 10-5 mg tbl.jpg", accepts = { name ->
             (name.contains("10") && name.contains("5")) || name.contains("١٠") && name.contains("٥")
-        },
-        Match(setOf("duphalac", "دوفالاك"), "Duphalac 200 ml.jpg") { name ->
+        }),
+        Match(setOf("duphalac", "دوفالاك"), "Duphalac 200 ml.jpg", accepts = { name ->
             name.contains("200ml") || name.contains("200 ml") || name.contains("٢٠٠")
-        },
-        Match(setOf("fucicort", "فيوسيكورت"), "Fucicort 20 g crm.jpg") { name ->
+        }),
+        Match(setOf("fucicort", "فيوسيكورت"), "Fucicort 20 g crm.jpg", accepts = { name ->
             (name.contains("20g") || name.contains("20 g") || name.contains("٢٠")) && (name.contains("cream") || name.contains("كريم") || name.contains("crm"))
-        },
-        Match(setOf("fromilid", "فروميلد"), "Fromilid 500 mg tbl.jpg") { name ->
+        }),
+        Match(setOf("fromilid", "فروميلد"), "Fromilid 500 mg tbl.jpg", accepts = { name ->
             name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
-        },
-        Match(setOf("ebixa", "إيبيكسا", "ايبيكسا"), "Ebixa 20 mg tbl.jpg") { name ->
+        }),
+        Match(setOf("ebixa", "إيبيكسا", "ايبيكسا"), "Ebixa 20 mg tbl.jpg", accepts = { name ->
             name.contains("20mg") || name.contains("20 mg") || name.contains("٢٠")
-        },
+        }),
         // Manufacturer-hosted Egyptian pack photos (SEDICO).
         Match(
             setOf("spiromide", "سبيروميد", "سبيرومايد"),
