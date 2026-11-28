@@ -24,6 +24,11 @@ The updater previously accepted a release asset even when GitHub did not provide
 
 Fix: the updater now fails closed if a valid SHA-256 digest or bounded positive asset size is missing. It hashes the downloaded bytes, checks the exact size, validates the ZIP/APK header, writes to a temporary file, and only then promotes the file for installation.
 
+### Insecure medicine image URLs
+The API previously accepted plain HTTP image URLs. Those URLs could be modified in transit and expose users to untrusted image content.
+
+Fix: medicine image URLs must now use HTTPS and cannot include URL credentials.
+
 ### Version ordering
 The old version comparator split strings into numeric pieces and could incorrectly order prereleases relative to stable releases.
 
