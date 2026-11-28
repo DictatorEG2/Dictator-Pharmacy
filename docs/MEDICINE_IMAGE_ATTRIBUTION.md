@@ -77,3 +77,17 @@ Important provenance and usage notes:
 - Credit: Esraa Abdelmaksoud, Ahmed Gadallah, and Ahmed Asad, “Mobile-Captured Pharmaceutical Medication Packages” (2022), Mendeley Data, V1, DOI 10.17632/bjy2svvmn8.1, CC BY 4.0. Label mirror: https://github.com/code-alchemist01/PharmaAPP/blob/main/turkish_pill/models/classification/class_names.txt
 
 Automated comparison workflow: `.github/workflows/medicine-image-dataset-audit.yml`. It downloads the public Egyptian catalogue and emits a CSV with the top five candidate records for each of the 150 source labels. The output is a review queue, not an approved image map.
+
+
+## Egyptian catalogue comparison results — 2026-11-29
+
+The automated comparison workflow completed successfully (run 46204025332). It compared 150 package labels against all 27,617 records in the Egyptian catalogue and generated 750 ranked rows (five candidates per source label).
+
+Top-ranked fuzzy similarity distribution:
+- 70 / 150 labels scored at least 90.
+- 47 / 150 labels scored 80–89.99.
+- 33 / 150 labels scored below 80.
+
+These are text-similarity triage counts, not confirmed medicine/photo matches. Some high-scoring results still require concentration, dosage form, pack-size, and manufacturer checks. No new package photos have been approved or added to the app from this candidate list.
+
+The same workflow now also preserves the public Mendeley dataset landing pages in its artifact so the downloadable file metadata can be inspected without relying on the authenticated API endpoint.
