@@ -130,10 +130,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Deploy Cloudflare Worker when credentials are configured
+      - name: Apply pending production D1 migrations
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Worker deploy skipped. Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets to enable automatic deployment."
-            exit 0
-          fi
-          npx --yes wrangler@4 deploy --config backend/wrangler.toml
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          npx --yes wrangler@4 d1 migrations apply dictator-pharmacy --remote --config backend/wrangler.toml
+      - name: Deploy Cloudflare Worker
+        run: npx --yes wrangler@4 deploy --config backend/wrangler.toml
