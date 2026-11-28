@@ -257,6 +257,7 @@ object PharmacyDataApi {
     private fun request(path: String, method: String, token: String, payload: JSONObject?): JSONObject {
         val connection = URL("$BASE_URL$path").openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = 15_000
             connection.readTimeout = 20_000
