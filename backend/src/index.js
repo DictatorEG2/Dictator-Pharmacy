@@ -494,7 +494,15 @@ async function salesApi(request, env, device, path) {
     total += amount;
   }
   const subtotal = total;
+  if (subtotal <= 0) return json({ error: "sale_total_must_be_positive" }, 400);
   if (discount > subtotal) return json({ error: "discount_exceeds_sale_total" }, 400);
+  let unallocatedDiscount = discount;
+  lines.forEach((line, index) => {
+    line.discountMinor = index === lines.length - 1
+      ? unallocatedDiscount
+      : Math.floor(discount * line.lineTotal / subtotal);
+    unallocatedDiscount -= line.discountMinor;
+  });
   total = subtotal - discount;
   if (paid > total) return json({ error: "payment_exceeds_sale_total" }, 400);
   if (customerId) {
@@ -522,6 +530,16 @@ async function salesApi(request, env, device, path) {
       requested:line.quantity,available:line.quantity-left },409);
   }
   if (!allocations.length || allocations.length > 40) return json({ error:"sale_allocation_limit_exceeded" },400);
+  for (const line of lines) {
+    const parts = allocations.filter(item => item.line.medicineId === line.medicineId);
+    let remainingDiscount = line.discountMinor;
+    parts.forEach((part, index) => {
+      part.discountMinor = index === parts.length - 1
+        ? remainingDiscount
+        : Math.floor(line.discountMinor * part.take / line.quantity);
+      remainingDiscount -= part.discountMinor;
+    });
+  }
 
   const saleId = crypto.randomUUID(), stamp = now(), expected = allocations.length;
   const resultBody = { saleId,invoiceNumber:saleId,subtotalMinor:subtotal,discountMinor:discount,totalMinor:total,paidMinor:paid,dueMinor:total-paid,
@@ -541,10 +559,10 @@ async function salesApi(request, env, device, path) {
   ];
 
   for (const a of allocations) {
-    statements.push(env.DB.prepare("INSERT INTO sale_items(id,pharmacy_id,sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,created_at) " +
-      "SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
+    statements.push(env.DB.prepare("INSERT INTO sale_items(id,pharmacy_id,sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor,created_at) " +
+      "SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
       .bind(crypto.randomUUID(),device.pharmacy_id,saleId,a.line.medicineId,a.id,a.line.name,a.take,
-        a.line.unitPrice,a.take*a.line.unitPrice,stamp,saleId,device.pharmacy_id));
+        a.line.unitPrice,a.take*a.line.unitPrice,a.discountMinor,stamp,saleId,device.pharmacy_id));
     statements.push(env.DB.prepare("INSERT INTO stock_movements(id,pharmacy_id,medicine_id,batch_id,device_id,movement_type,quantity_delta,reference_type,reference_id,created_at) " +
       "SELECT ?,?,?,?,?, 'sale', ?, 'sale', ?, ? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
       .bind(crypto.randomUUID(),device.pharmacy_id,a.line.medicineId,a.id,device.id,-a.take,saleId,stamp,saleId,device.pharmacy_id));
