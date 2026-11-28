@@ -13,9 +13,10 @@ internal object MedicinePackageImages {
     private data class Match(
         val aliases: Set<String>,
         val file: String,
-        val accepts: (String) -> Boolean = { true }
+        val accepts: (String) -> Boolean = { true },
+        val externalUrl: String? = null
     ) {
-        val url: String get() = "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
+        val url: String get() = externalUrl ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
     }
 
     private val matches = listOf(
@@ -66,7 +67,39 @@ internal object MedicinePackageImages {
         },
         Match(setOf("ebixa", "إيبيكسا", "ايبيكسا"), "Ebixa 20 mg tbl.jpg") { name ->
             name.contains("20mg") || name.contains("20 mg") || name.contains("٢٠")
-        }
+        },
+        // Manufacturer-hosted Egyptian pack photos (SEDICO).
+        Match(
+            setOf("spiromide", "سبيروميد", "سبيرومايد"),
+            "",
+            { name ->
+                (name.contains("50/20") || name.contains("50 / 20") ||
+                    (name.contains("50") && name.contains("20"))) &&
+                    (name.contains("10") || name.contains("١٠")) &&
+                    (name.contains("tab") || name.contains("قرص") || name.contains("اقراص") || name.contains("أقراص"))
+            },
+            "https://sedicopharma.com/_next/image?q=75&url=https%3A%2F%2Fcontrol-panel.sedicopharma.com%2Fuploads%2Fproducts%2Fen%2F1700735784.spiromide-english.png&w=640"
+        ),
+        Match(
+            setOf("visceralgine", "فيسرالجين", "فيسيرالجين"),
+            "",
+            { name ->
+                (name.contains("5mg") || name.contains("5 mg") || name.contains("٥")) &&
+                    (name.contains("2ml") || name.contains("2 ml") || name.contains("٢")) &&
+                    (name.contains("amp") || name.contains("امبول") || name.contains("أمبول"))
+            },
+            "https://sedicopharma.com/_next/image?q=75&url=https%3A%2F%2Fcontrol-panel.sedicopharma.com%2Fuploads%2Fproducts%2Fen%2F1700745535.viscralgine-amp-En.png&w=640"
+        ),
+        Match(
+            setOf("toco", "توكو"),
+            "",
+            { name ->
+                (name.contains("1000") || name.contains("١٠٠٠")) &&
+                    (name.contains("20") || name.contains("٢٠")) &&
+                    (name.contains("cap") || name.contains("كبسول"))
+            },
+            "https://api.c0umyt3cda-pharmaove1-p1-public.model-t.cc.commerce.ondemand.com/medias/000000000000006278.jpg?context=bWFzdGVyfGltYWdlc3wzNjEzMzB8aW1hZ2UvanBlZ3xhREJpTDJneE15OHhNRGc1TmpRMk1qUTNPVE01TUM4d01EQXdNREF3TURBd01EQXdNRFl5TnpndWFuQm58ZWZmOGRjYTUyMjM2MDk4YWNkNDZiNDc0MzExZjU2MzJiMmNhMDMzOGZjOGZhZTQ5ZmVlYmFkMzg0Y2Y5YmFmMA"
+        )
     )
 
     fun forReference(reference: MedicineReference): String? =
