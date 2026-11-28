@@ -5,102 +5,81 @@ on:
     branches: [ main ]
     paths:
       - ".github/workflows/medicine-image-dataset-audit.yml"
+      - "data/open-package-dataset-class-names.txt"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  inspect-open-datasets:
+  compare-package-labels:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
-      - name: Prepare tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-          python -m pip install --disable-pip-version-check openpyxl
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Download and inspect openly licensed package datasets
+      - name: Prepare Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download Egyptian medicine catalogue and compare package labels
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p audit work
-          cat > work/inspect.py <<'PY'
-          import csv, hashlib, json, os, pathlib, subprocess, urllib.request, zipfile
-          ROOT = pathlib.Path("work")
-          OUT = pathlib.Path("audit")
-          DATASETS = [
-              ("bjy2svvmn8", "Mobile-Captured Pharmaceutical Medication Packages"),
-              ("bsmy5jjysy", "Mobile-Captured Drug Packs"),
-          ]
-          def get_json(url):
-              req = urllib.request.Request(url, headers={"User-Agent":"DictatorPharmacyImageAudit/1.0","Accept":"application/json"})
-              with urllib.request.urlopen(req, timeout=60) as response:
-                  return json.load(response)
+          mkdir -p audit
+          curl --fail --location --retry 3 --output /tmp/eg_drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
+          python -m pip install --disable-pip-version-check rapidfuzz
+          python - <<'PY'
+          import csv, json, pathlib, re, unicodedata
+          from rapidfuzz import fuzz, process
+          labels = [x.strip() for x in pathlib.Path("data/open-package-dataset-class-names.txt").read_text(encoding="utf-8").splitlines() if x.strip()]
+          with open("/tmp/eg_drugs.csv", encoding="utf-8-sig", newline="") as f:
+              drugs = list(csv.DictReader(f))
+          if not drugs or "name" not in drugs[0]:
+              raise SystemExit("Egyptian medicine catalogue is missing the expected 'name' field")
+          names = [d.get("name","").strip() for d in drugs]
+          normalized = [re.sub(r"[^a-z0-9]+"," ",unicodedata.normalize("NFKD",n).encode("ascii","ignore").decode().lower()).strip() for n in names]
           rows = []
-          summary = []
-          for dataset_id, label in DATASETS:
-              meta_url = f"https://api.data.mendeley.com/datasets/{dataset_id}"
-              meta = get_json(meta_url)
-              version = int(meta.get("version") or 1)
-              zip_meta = get_json(f"https://api.data.mendeley.com/datasets/{dataset_id}/zip?version={version}")
-              size = int(zip_meta.get("size") or 0)
-              status = str(zip_meta.get("status") or "")
-              record = {"id":dataset_id,"name":label,"version":version,"status":status,"size_bytes":size,"sha256":zip_meta.get("sha256_hash")}
-              summary.append(record)
-              if status.upper() not in ("COMPLETED","COMPLETE","AVAILABLE","READY") and not zip_meta.get("url"):
-                  raise RuntimeError(f"{dataset_id}: archive not ready: {status}")
-              if size > 6_000_000_000:
-                  raise RuntimeError(f"{dataset_id}: archive too large for this audit runner: {size}")
-              archive = ROOT / f"{dataset_id}.zip"
-              download_url = f"https://api.data.mendeley.com/datasets/{dataset_id}/zip/file_downloaded?version={version}"
-              req = urllib.request.Request(download_url, headers={"User-Agent":"DictatorPharmacyImageAudit/1.0"})
-              with urllib.request.urlopen(req, timeout=180) as response, archive.open("wb") as target:
-                  while True:
-                      chunk = response.read(1024*1024)
-                      if not chunk: break
-                      target.write(chunk)
-              actual = hashlib.sha256(archive.read_bytes()).hexdigest()
-              expected = zip_meta.get("sha256_hash")
-              if expected and actual.lower() != str(expected).lower():
-                  raise RuntimeError(f"{dataset_id}: SHA-256 mismatch")
-              with zipfile.ZipFile(archive) as zf:
-                  names = zf.namelist()
-                  top_dirs = sorted({n.split("/")[0] for n in names if "/" in n and n.split("/")[0]})
-                  image_ext = (".jpg",".jpeg",".png",".webp",".tif",".tiff")
-                  image_counts = {}
-                  for n in names:
-                      if n.lower().endswith(image_ext):
-                          parent = pathlib.PurePosixPath(n).parent.name
-                          image_counts[parent] = image_counts.get(parent,0)+1
-                  for folder in top_dirs:
-                      count = sum(v for k,v in image_counts.items() if k == folder)
-                      if count == 0:
-                          count = image_counts.get(folder,0)
-                      rows.append({"dataset":label,"dataset_id":dataset_id,"version":version,"product_folder":folder,"image_count":count,"archive_sha256":actual,"review_status":"UNVERIFIED - inspect exact package/market before app mapping"})
-                  for n in names:
-                      base = pathlib.PurePosixPath(n).name.lower()
-                      if base.endswith((".xlsx",".csv",".txt",".md")) and zf.getinfo(n).file_size < 5_000_000:
-                          safe = ROOT / (dataset_id + "_" + pathlib.PurePosixPath(n).name)
-                          safe.write_bytes(zf.read(n))
-              archive.unlink(missing_ok=True)
-          with (OUT/"dataset_products.csv").open("w",newline="",encoding="utf-8-sig") as f:
-              writer=csv.DictWriter(f,fieldnames=list(rows[0]) if rows else ["dataset","dataset_id","version","product_folder","image_count","archive_sha256","review_status"])
-              writer.writeheader(); writer.writerows(rows)
-          (OUT/"dataset_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
-          # Preserve extracted index spreadsheets/text for product-name inspection.
-          for p in ROOT.iterdir():
-              if p.is_file() and p.suffix.lower() in (".xlsx",".csv",".txt",".md"):
-                  (OUT/p.name).write_bytes(p.read_bytes())
-          print(json.dumps({"datasets":summary,"product_folders":len(rows)},ensure_ascii=False))
+          for label in labels:
+              key = re.sub(r"[^a-z0-9]+"," ",unicodedata.normalize("NFKD",label).encode("ascii","ignore").decode().lower()).strip()
+              ranked = process.extract(key, normalized, scorer=fuzz.token_set_ratio, limit=5)
+              for rank, (candidate, score, idx) in enumerate(ranked, 1):
+                  rows.append({
+                      "package_dataset_label": label,
+                      "rank": rank,
+                      "similarity_score": score,
+                      "egypt_catalogue_name": names[idx],
+                      "arabic_name": drugs[idx].get("arabic",""),
+                      "manufacturer": drugs[idx].get("company",""),
+                      "active_ingredient": drugs[idx].get("active",""),
+                      "catalogue_record_id": drugs[idx].get("id",""),
+                      "review_status": "MANUAL_PACKAGE_VERIFICATION_REQUIRED" if score >= 80 else "LOW_SIMILARITY_DO_NOT_MAP"
+                  })
+          with open("audit/package_catalogue_match_candidates.csv","w",encoding="utf-8-sig",newline="") as f:
+              w=csv.DictWriter(f,fieldnames=list(rows[0]))
+              w.writeheader(); w.writerows(rows)
+          pathlib.Path("audit/package_source_labels.txt").write_text("\n".join(labels)+"\n",encoding="utf-8")
+          summary = {
+              "source_dataset":"Mobile-Captured Pharmaceutical Medication Packages",
+              "source_dataset_doi":"10.17632/bjy2svvmn8.1",
+              "license":"CC BY 4.0",
+              "reported_images":3900,
+              "reported_distinct_packages":150,
+              "reported_images_per_package":26,
+              "catalogue_records_compared":len(drugs),
+              "source_labels_compared":len(labels),
+              "note":"The source page does not state the capture country. Candidate name similarity is not proof that a particular package photo matches the Egyptian product, strength, dosage form, or pack size. No candidate is auto-approved for app display."
+          }
+          pathlib.Path("audit/audit-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+          print(json.dumps(summary,ensure_ascii=False))
           PY
-          python work/inspect.py
 
-      - name: Upload medicine image candidate index
+      - name: Upload candidate match report
         uses: actions/upload-artifact@v4
         with:
-          name: medicine-image-dataset-audit
+          name: medicine-image-catalogue-match-candidates
           path: audit/
           if-no-files-found: error
           retention-days: 30
