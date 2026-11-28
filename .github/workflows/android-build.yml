@@ -135,7 +135,10 @@ jobs:
         run: |
           set -u
           queries=(
+            "PRAGMA table_info(d1_migrations)"
             "SELECT name FROM d1_migrations ORDER BY id"
+            "SELECT type, name, sql FROM sqlite_master WHERE name = 'registration_limits'"
+            "PRAGMA table_info(registration_limits)"
             "PRAGMA table_info(devices)"
             "PRAGMA table_info(invitations)"
             "PRAGMA table_info(audit_log)"
