@@ -49,6 +49,12 @@ abstract class MedicineDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun upsertRemoteMedicine(medicine: Medicine)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertRemoteMedicines(medicines: List<Medicine>)
+
+    @Query("SELECT id, name, category, sellingPrice, quantity, minimumQuantity, barcode, imageUri, updatedAt, remoteId FROM medicines WHERE remoteId IN (:remoteIds)")
+    abstract suspend fun medicinesByRemoteIds(remoteIds: List<String>): List<Medicine>
+
     @Query("SELECT id, name, category, sellingPrice, quantity, minimumQuantity, barcode, imageUri, updatedAt, remoteId FROM medicines WHERE remoteId IS NOT NULL")
     abstract suspend fun remoteMedicines(): List<Medicine>
 
