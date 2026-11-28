@@ -58,6 +58,8 @@ jobs:
           node-version: '22'
       - name: Check Worker JavaScript syntax
         run: node --input-type=module --check < backend/src/index.js
+      - name: Test atomic sale-return migration and stock ledger
+        run: python backend/tests/atomic_returns.py
 
 
   worker-deploy:
