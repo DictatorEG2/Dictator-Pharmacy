@@ -156,6 +156,35 @@ jobs:
             npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "$sql" --config backend/wrangler.toml || echo "::warning::Diagnostic query failed; continuing to collect remaining schema information"
             echo "::endgroup::"
           done
+      - name: Reconcile verified pre-existing multi-pharmacy schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          SQL=$(cat <<'SQL'
+          INSERT INTO d1_migrations(name)
+          SELECT '0002_multi_pharmacy.sql'
+          WHERE
+            EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='pharmacies')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('devices') WHERE name='pharmacy_id')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('invitations') WHERE name='pharmacy_id')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('audit_log') WHERE name='pharmacy_id')
+            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('devices') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
+            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('invitations') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
+            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('audit_log') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_devices_pharmacy_status_created' AND tbl_name='devices')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_invitations_pharmacy_expiry' AND tbl_name='invitations')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_audit_pharmacy_created' AND tbl_name='audit_log')
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='registration_limits')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='ip_hash')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='window_started_at')
+            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='attempts')
+            AND NOT EXISTS (SELECT 1 FROM d1_migrations WHERE name='0002_multi_pharmacy.sql');
+          SQL
+          )
+          npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "$SQL" --config backend/wrangler.toml
+          VERIFY=$(npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "SELECT name FROM d1_migrations WHERE name='0002_multi_pharmacy.sql'" --config backend/wrangler.toml)
+          printf '%s\\n' "$VERIFY"
+          grep -Fq '0002_multi_pharmacy.sql' <<<"$VERIFY" || { echo "::error::Existing schema did not satisfy every 0002 migration precondition; no migration was skipped."; exit 1; }
       - name: Apply pending production D1 migrations
         run: |
           set -euo pipefail
