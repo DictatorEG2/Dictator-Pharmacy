@@ -227,6 +227,7 @@ object PharmacyDataApi {
                 totalMinor = row.optLong("net_total_minor", row.optLong("total_minor")),
                 paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))),
                 dueMinor = row.optLong("due_minor"),
+                refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
                 customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
             )
