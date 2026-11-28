@@ -414,7 +414,9 @@ async function salesReadApi(request, env, device, url, path) {
     const result = await env.DB.prepare(`INSERT INTO sale_payments(id,pharmacy_id,sale_id,customer_id,device_id,amount_minor,payment_method,notes,created_at)
       SELECT ?,s.pharmacy_id,s.id,s.customer_id,?,?,?, ?,?
       FROM sales s WHERE s.id=? AND s.pharmacy_id=? AND s.status='completed'
-      AND ? <= s.total_minor-COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0)`)
+      AND ? <= s.total_minor
+        -COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0)
+        -COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0))`)
       .bind(paymentId,device.id,amount,method,notes,stamp,saleId,device.pharmacy_id,amount).run();
     if (!result.meta?.changes) return json({error:"sale_not_found_or_payment_exceeds_due"},409);
     await audit(env,device.pharmacy_id,device,"sale_payment_recorded",paymentId,{saleId,amountMinor:amount});
