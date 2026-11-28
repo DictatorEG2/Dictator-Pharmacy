@@ -445,14 +445,16 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 savedName == normalizedCombined ||
                                 savedName == normalizedWithoutSeparator
                         }
+                        val packageImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
+                            ?: MedicinePackageImages.forReference(reference)
                         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (existingMedicine?.imageUri?.isNotBlank() == true) {
-                                    AsyncImage(model = existingMedicine.imageUri, contentDescription = reference.commercialNameAr, modifier = Modifier.size(68.dp), contentScale = ContentScale.Crop)
+                                if (!packageImage.isNullOrBlank()) {
+                                    AsyncImage(model = packageImage, contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr, modifier = Modifier.size(68.dp), contentScale = ContentScale.Fit)
                                 } else {
                                     Surface(modifier = Modifier.size(68.dp), color = Color(0xFFE9EEF0), shape = RoundedCornerShape(10.dp)) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.Medication, contentDescription = "صورة العبوة غير متاحة في مصدر البيانات", tint = Crimson, modifier = Modifier.size(32.dp))
+                                            Icon(Icons.Default.Medication, contentDescription = "صورة العبوة غير متاحة", tint = Crimson, modifier = Modifier.size(32.dp))
                                         }
                                     }
                                 }
