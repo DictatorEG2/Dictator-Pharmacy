@@ -364,8 +364,6 @@ internal class PharmacyViewModel(
         }
     }
 
-    private val pendingReturnOperations = mutableMapOf<String, String>()
-
     fun returnSaleItem(saleItemId: Long, quantity: Int, reason: String, done: (Result<Double>) -> Unit) {
         viewModelScope.launch {
             try {
@@ -377,17 +375,21 @@ internal class PharmacyViewModel(
                 val remoteSaleId = dao.remoteSaleIdForItem(saleItemId) ?: error("الفاتورة غير مرتبطة بالخادم")
                 val remoteItemId = item.remoteId ?: error("بند الفاتورة غير مرتبط بالخادم؛ حدّث الفواتير أولًا")
                 val key = "$remoteSaleId:$remoteItemId:$quantity:" + reason.trim()
-                val operationId = pendingReturnOperations.getOrPut(key) { java.util.UUID.randomUUID().toString() }
+                val pending = dao.pendingSaleReturn(key)
+                val operationId = pending?.operationId ?: java.util.UUID.randomUUID().toString().also { id ->
+                    dao.insertPendingSaleReturn(PendingSaleReturn(key, id, saleItemId, quantity, reason.trim()))
+                }
+                val stableOperationId = dao.pendingSaleReturn(key)?.operationId ?: operationId
                 val response = withContext(Dispatchers.IO) {
                     PharmacyDataApi.createSaleReturn(
-                        session.token, remoteSaleId, operationId,
+                        session.token, remoteSaleId, stableOperationId,
                         listOf(Triple(remoteItemId, quantity, true)), reason.trim()
                     )
                 }
                 val refundMinor = response.optLong("refundMinor", -1L)
                 require(refundMinor >= 0L) { "لم تصل قيمة المرتجع المعتمدة من الخادم" }
-                val refund = dao.recordSaleReturn(saleItemId, quantity, reason, refundMinor / 100.0)
-                pendingReturnOperations.remove(key)
+                val refund = dao.recordSaleReturn(saleItemId, quantity, reason, refundMinor / 100.0, stableOperationId)
+                dao.deletePendingSaleReturn(key)
                 refreshCloudCatalog()
                 done(Result.success(refund))
             } catch (error: Exception) { done(Result.failure(error)) }
