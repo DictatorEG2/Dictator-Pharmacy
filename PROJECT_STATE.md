@@ -54,7 +54,8 @@ Last updated: 2026-11-28
 - Full real-device workflow tests, multi-device sync tests, and update installation tests remain outstanding.
 - No complete, verified coverage of all medicine package photos exists.
 
-- Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, performance, security, code-quality, and release rules.
+- Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, security, code-quality, and release rules.
+- Added `speed-rules.md` with the five mandatory performance rules and bounded-work requirements.
 - Split the pharmacy UI dialogs and ViewModel into `PharmacyDialogs.kt` and `PharmacyViewModel.kt` to keep the activity file focused and reduce the original monolithic source file.
 - Added `SECURITY_REVIEW.md` with reviewed controls, fixed findings, and remaining risks.
 
