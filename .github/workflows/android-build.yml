@@ -130,6 +130,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Read-only production D1 migration diagnostics
+        shell: bash
+        run: |
+          set -u
+          queries=(
+            "SELECT name FROM d1_migrations ORDER BY id"
+            "PRAGMA table_info(devices)"
+            "PRAGMA table_info(invitations)"
+            "PRAGMA table_info(audit_log)"
+            "PRAGMA table_info(pharmacies)"
+          )
+          for sql in "${queries[@]}"; do
+            echo "::group::D1 diagnostic: $sql"
+            npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "$sql" --config backend/wrangler.toml || echo "::warning::Diagnostic query failed; continuing to collect remaining schema information"
+            echo "::endgroup::"
+          done
       - name: Apply pending production D1 migrations
         run: |
           set -euo pipefail
