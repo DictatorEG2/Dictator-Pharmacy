@@ -19,7 +19,7 @@ data class RemoteCustomer(
 data class RemoteSale(
     val id: String, val invoiceNumber: String?, val status: String,
     val totalMinor: Long, val paidMinor: Long, val dueMinor: Long,
-    val createdAt: Long, val customerName: String?
+    val refundedMinor: Long, val createdAt: Long, val customerName: String?
 )
 
 data class RemoteTopSelling(
@@ -170,6 +170,7 @@ object PharmacyDataApi {
                 id = row.optString("id"), invoiceNumber = row.optString("invoice_number").takeIf { it.isNotBlank() && it != "null" },
                 status = row.optString("status"), totalMinor = row.optLong("net_total_minor", row.optLong("total_minor")),
                 paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))), dueMinor = row.optLong("due_minor"),
+                refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
                 customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
             )
@@ -185,6 +186,7 @@ object PharmacyDataApi {
             totalMinor = result.optLong("net_total_minor", result.optLong("total_minor")),
             paidMinor = result.optLong("paid_minor").coerceAtMost(result.optLong("net_total_minor", result.optLong("total_minor"))),
             dueMinor = result.optLong("due_minor"),
+            refundedMinor = result.optLong("refunded_minor"),
             createdAt = result.optLong("created_at"),
             customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
         )
