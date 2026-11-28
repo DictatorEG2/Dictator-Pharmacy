@@ -335,15 +335,13 @@ class PharmacyViewModel(
             }
             if (sales.isEmpty()) break
 
-            val selectedSales = mutableListOf<RemoteSale>()
-            val existingDebts = mutableMapOf<String, CustomerDebt?>()
-            sales.forEach { sale ->
-                val oldDebt = dao.debtByRemoteSaleId(sale.id)
-                if (globalIndex < 20 || sale.dueMinor > 0 || oldDebt != null) {
-                    selectedSales += sale
-                    existingDebts[sale.id] = oldDebt
-                }
+            val saleIds = sales.map { it.id }
+            val existingSales = dao.salesByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
+            val existingDebts = dao.debtsByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
+            val selectedSales = sales.filter { sale ->
+                val selected = globalIndex < 20 || sale.dueMinor > 0 || existingDebts[sale.id] != null
                 globalIndex++
+                selected
             }
 
             val detailsBySaleId = selectedSales.chunked(20).flatMap { batch ->
@@ -351,11 +349,18 @@ class PharmacyViewModel(
                     PharmacyDataApi.getSaleDetailsBatch(session.token, batch.map { it.id })
                 }
             }.associateBy { it.sale.id }
+            val remoteMedicineIds = detailsBySaleId.values
+                .flatMap { it.items }
+                .map { it.medicineId }
+                .distinct()
+            val localMedicineByRemoteId = if (remoteMedicineIds.isEmpty()) emptyMap() else {
+                dao.medicinesByRemoteIds(remoteMedicineIds).associateBy { it.remoteId }
+            }
 
             selectedSales.forEach { sale ->
                 val oldDebt = existingDebts[sale.id]
                 val details = detailsBySaleId[sale.id] ?: return@forEach
-                val oldSale = dao.saleByRemoteSaleId(sale.id)
+                val oldSale = existingSales[sale.id]
                 val localSaleId = dao.upsertRemoteSale(
                     Sale(
                         id = oldSale?.id ?: 0,
@@ -370,7 +375,7 @@ class PharmacyViewModel(
                     dao.insertSaleItems(details.items.map { item ->
                         SaleItem(
                             saleId = localSaleId,
-                            medicineId = dao.medicineByRemoteId(item.medicineId)?.id ?: 0L,
+                            medicineId = localMedicineByRemoteId[item.medicineId]?.id ?: 0L,
                             medicineName = item.medicineName,
                             unitPrice = item.unitPriceMinor / 100.0,
                             quantity = item.quantity,
@@ -397,7 +402,7 @@ class PharmacyViewModel(
                         dao.insertDebtItems(details.items.map { item ->
                             DebtItem(
                                 debtId = debtId,
-                                medicineId = dao.medicineByRemoteId(item.medicineId)?.id,
+                                medicineId = localMedicineByRemoteId[item.medicineId]?.id,
                                 medicineName = item.medicineName,
                                 unitPrice = item.unitPriceMinor / 100.0,
                                 quantity = item.quantity,
