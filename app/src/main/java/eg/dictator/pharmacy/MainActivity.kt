@@ -274,6 +274,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     val lowStock by vm.lowStock.collectAsState()
     val outOfStock by vm.outOfStock.collectAsState()
     val stockMovements by vm.stockMovements.collectAsState()
+    val hasMoreStockMovements by vm.hasMoreStockMovements.collectAsState()
     val recentSales by vm.recentSales.collectAsState()
     val activeDebts by vm.activeDebts.collectAsState()
     val paidDebts by vm.paidDebts.collectAsState()
@@ -496,7 +497,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     else MedicineStockList(stockRows, session.role == "manager") { selected = it }
                     Divider(color = Muted.copy(alpha = 0.25f))
                     Text("سجل حركات المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("آخر 100 حركة مسجلة على هذا الجهاز.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("سجل محلي يعرض 20 حركة في كل مرة.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (stockMovements.isEmpty()) {
                         Text("لا توجد حركات مسجلة حتى الآن.", color = Muted)
                     } else {
@@ -513,6 +514,12 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 }
                             }
                         }
+                    }
+                    if (hasMoreStockMovements) {
+                        OutlinedButton(
+                            onClick = { vm.loadMoreStockMovements() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("عرض 20 حركة أخرى") }
                     }
                 }
                 else -> {
