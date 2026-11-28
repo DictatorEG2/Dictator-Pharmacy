@@ -6,8 +6,8 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest branch commit at this checkpoint: `a47b9bd59cc4d05f6498be513c7469f76066e0b2`.
-- Latest verified CI run before this change: `46167087669` on commit `26594194dc96cdd9dc68425fb4b12974fa427760` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run.
+- Latest branch commit at this checkpoint: `34d6aa598a6d0d033303a49a924b9260b4eae674`.
+- Latest completed CI run verified during this continuation: `46170035064` on commit `19c5d29eafbb6693e63858347e0b19ffe5e3a46d` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. Later stock-history pagination commits are newer and still require their own CI verification.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
@@ -110,3 +110,13 @@ Last updated: 2026-11-28
 - CI for the latest code commit `ed242c317b372c84084ff1c35181a214a9c5d2d4` is pending as run `46169983800`; do not treat the changes as build-verified until it completes.
 - Release workflow hardening remains in place. Permanent signing secrets are not configured or verified from this work; no release was published.
 - PR #1 remains open and Draft. No merge, Worker deployment, or production D1 migration was performed.
+
+
+## Checkpoint — 2026-11-28 (stock movement pagination)
+- Replaced the fixed latest-100 movement query with a bounded Room page query using caller-supplied limit and offset.
+- The Inventory screen now loads 20 local stock movements initially and exposes an explicit “عرض 20 حركة أخرى” action.
+- The ViewModel refreshes the visible movement list after a manual stock adjustment, a sale return, or adding opening stock.
+- The ledger remains device-local. It must not be described as a complete cross-device/cloud movement history; the backend has no confirmed authenticated read endpoint for the full stock ledger.
+- Latest code commit: `34d6aa598a6d0d033303a49a924b9260b4eae674`. CI for this commit has not yet been confirmed; do not claim this pagination change is build-verified.
+- The previously completed CI run `46170035064` passed Android Debug APK build/upload and backend syntax plus atomic-return regression tests on the preceding commit. Worker deployment was skipped.
+- PR #1 remains open and Draft. No merge, production Worker deployment, D1 migration, or Release publication was performed.
