@@ -23,6 +23,10 @@ authenticity, or dispensing suitability; verify the physical pack/barcode.
 | Avodart 0.5 mg | Avodart.jpg | Editor182 / Public domain | https://commons.wikimedia.org/wiki/File:Avodart.jpg |
 | Ciproxine 500 mg | Ciproxine 500.JPG | Abxbay / Public domain dedication (also CC BY-SA options on Commons) | https://commons.wikimedia.org/wiki/File:Ciproxine_500.JPG |
 | Amlator 10/5 mg | Amlator 10-5 mg tbl.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Amlator_10-5_mg_tbl.jpg |
+| Duphalac 200 ml | Duphalac 200 ml.jpg | Pavel Dušek / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Duphalac_200_ml.jpg |
+| Fucicort 20 g cream | Fucicort 20 g crm.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Fucicort_20_g_crm.jpg |
+| Fromilid 500 mg tablets | Fromilid 500 mg tbl.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Fromilid_500_mg_tbl.jpg |
+| Ebixa 20 mg tablets | Ebixa 20 mg tbl.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Ebixa_20_mg_tbl.jpg |
 
 For CC BY 3.0 and CC BY-SA 4.0 works, attribution and license links are retained above.
 CC BY-SA adaptations, if any, must remain under the same or a compatible license. Public-domain
