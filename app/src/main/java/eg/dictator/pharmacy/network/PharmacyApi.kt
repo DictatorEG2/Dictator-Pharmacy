@@ -59,7 +59,7 @@ object PharmacyApi {
     }
 
     fun signInWithDeviceToken(token: String): PharmacyRegistration {
-        require(token.length >= 32) { "رمز الدخول غير صحيح" }
+        require(token.matches(Regex("^[a-fA-F0-9]{64}$"))) { "رمز الدخول غير صحيح" }
         val connection = (URL("$BASE_URL/v1/me").openConnection() as HttpURLConnection)
         try {
             connection.requestMethod = "GET"
@@ -142,7 +142,7 @@ object PharmacyApi {
                 role = response.optString("role")
             )
             if (result.pharmacyId.isBlank() || result.deviceId.isBlank() ||
-                result.token.length < 32 || result.role != "manager"
+                !result.token.matches(Regex("^[a-fA-F0-9]{64}$")) || result.role != "manager"
             ) {
                 throw IOException("بيانات تسجيل الصيدلية غير مكتملة")
             }
