@@ -19,16 +19,21 @@ internal object MedicinePackageImages {
     }
 
     private val matches = listOf(
-        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG"),
+        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG") { name ->
+            name.contains("25mg") || name.contains("25 mg") || name.contains("٢٥")
+        },
         Match(setOf("bactroban", "باكتروبان"), "Bactroban.JPG") { name ->
-            name == "bactroban" || name.contains("20mg") || name.contains("2%") ||
-                name.contains("20 mg") || name.contains("٢٪")
+            (name.contains("20mg") || name.contains("2%") || name.contains("20 mg") || name.contains("٢٪")) &&
+                (name.contains("ointment") || name.contains("مرهم") || name.contains("pomada"))
         },
         Match(setOf("betadine", "بيتادين"), "Betadine.jpg") { name ->
-            name == "betadine" || name.contains("solution") || name.contains("محلول")
+            (name.contains("30ml") || name.contains("30 ml") || name.contains("٣٠")) &&
+                (name.contains("solution") || name.contains("محلول") || name == "betadine")
         },
         Match(setOf("canesten", "كانستين"), "Canesten.jpg") { name ->
-            name == "canesten" || name.contains("cream") || name.contains("كريم")
+            (name.contains("50g") || name.contains("50 g") || name.contains("٥٠")) &&
+                (name.contains("1%") || name.contains("1 %") || name.contains("١٪")) &&
+                (name.contains("cream") || name.contains("كريم") || name == "canesten")
         },
         Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg") { name ->
             (name.contains("875") && name.contains("125")) || name.contains("1g") ||
@@ -37,7 +42,9 @@ internal object MedicinePackageImages {
         Match(setOf("betaserc", "بيتاسيرك"), "Betaserc 24 mg tbl.jpg") { name ->
             name.contains("24mg") || name.contains("24 mg") || name.contains("٢٤")
         },
-        Match(setOf("buspar", "بوسبار"), "Buspar.jpg"),
+        Match(setOf("buspar", "بوسبار"), "Buspar.jpg") { name ->
+            name.contains("10mg") || name.contains("10 mg") || name.contains("١٠")
+        },
         Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg") { name ->
             name == "avodart" || name.contains("0.5mg") || name.contains("0.5 mg") ||
                 name.contains("٠٫٥")
