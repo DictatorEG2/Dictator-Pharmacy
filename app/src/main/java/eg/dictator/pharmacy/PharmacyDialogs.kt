@@ -72,6 +72,7 @@ internal fun AddMedicineDialog(
     initialName: String = "",
     initialCategory: String = "",
     initialPrice: String = "",
+    initialImageUri: String? = null,
     onDismiss: () -> Unit,
     onSave: (String, String, Double, Int, String?, (Result<Unit>) -> Unit) -> Unit
 ) {
@@ -79,7 +80,7 @@ internal fun AddMedicineDialog(
     var category by remember { mutableStateOf(initialCategory) }
     var price by remember { mutableStateOf(initialPrice) }
     var quantity by remember { mutableStateOf("0") }
-    var imageUri by remember { mutableStateOf<String?>(null) }
+    var imageUri by remember { mutableStateOf(initialImageUri) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
