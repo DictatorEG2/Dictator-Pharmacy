@@ -32,7 +32,7 @@ data class RemoteReport(
 )
 
 data class RemoteSaleItem(
-    val medicineId: String, val medicineName: String, val quantity: Int,
+    val id: String, val medicineId: String, val medicineName: String, val quantity: Int,
     val unitPriceMinor: Long, val lineTotalMinor: Long
 )
 
@@ -133,6 +133,19 @@ object PharmacyDataApi {
             .takeIf { it.isNotBlank() } ?: throw IOException("لم يصل معرّف العميل")
     }
 
+    fun createSaleReturn(
+        token: String, saleId: String, operationId: String,
+        items: List<Triple<String, Int, Boolean>>, reason: String
+    ): JSONObject {
+        require(items.isNotEmpty() && items.size <= 20) { "يجب إرجاع 1 إلى 20 صنفًا" }
+        val rows = JSONArray()
+        items.forEach { (saleItemId, quantity, restock) ->
+            rows.put(JSONObject().put("saleItemId", saleItemId).put("quantity", quantity).put("restock", restock))
+        }
+        val body = JSONObject().put("operationId", operationId).put("items", rows).put("reason", reason)
+        return request("/v1/sales/$saleId/returns", "POST", token, body)
+    }
+
     fun addSalePayment(
         token: String, saleId: String, amountMinor: Long,
         paymentMethod: String = "cash", notes: String? = null
@@ -173,6 +186,7 @@ object PharmacyDataApi {
         val items = (0 until itemRows.length()).mapNotNull { i ->
             val row = itemRows.optJSONObject(i) ?: return@mapNotNull null
             RemoteSaleItem(
+                id = row.optString("id"),
                 medicineId = row.optString("medicine_id"),
                 medicineName = row.optString("medicine_name_snapshot"),
                 quantity = row.optInt("quantity"),
@@ -212,6 +226,7 @@ object PharmacyDataApi {
             val items = (0 until itemRows.length()).mapNotNull { itemIndex ->
                 val item = itemRows.optJSONObject(itemIndex) ?: return@mapNotNull null
                 RemoteSaleItem(
+                    id = item.optString("id"),
                     medicineId = item.optString("medicine_id"),
                     medicineName = item.optString("medicine_name_snapshot"),
                     quantity = item.optInt("quantity"),
