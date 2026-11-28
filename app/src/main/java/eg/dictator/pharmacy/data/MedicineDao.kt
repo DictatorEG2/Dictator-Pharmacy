@@ -83,11 +83,14 @@ abstract class MedicineDao {
 
 
 
-    @Query("SELECT id, saleId, medicineId, medicineName, unitPrice, quantity, lineTotal FROM sale_items WHERE id = :id LIMIT 1")
+    @Query("SELECT id, saleId, medicineId, medicineName, unitPrice, quantity, lineTotal, remoteId FROM sale_items WHERE id = :id LIMIT 1")
     abstract suspend fun saleItemById(id: Long): SaleItem?
 
     @Query("SELECT s.remoteSaleId FROM sales s INNER JOIN sale_items si ON si.saleId=s.id WHERE si.id=:saleItemId LIMIT 1")
     abstract suspend fun remoteSaleIdForItem(saleItemId: Long): String?
+
+    @Query("SELECT id, saleId, medicineId, medicineName, unitPrice, quantity, lineTotal, remoteId FROM sale_items WHERE remoteId IN (:remoteIds)")
+    abstract suspend fun saleItemsByRemoteIds(remoteIds: List<String>): List<SaleItem>
 
     @Query("SELECT COALESCE(SUM(quantity), 0) FROM sale_returns WHERE saleItemId = :saleItemId")
     abstract suspend fun returnedQuantity(saleItemId: Long): Int
