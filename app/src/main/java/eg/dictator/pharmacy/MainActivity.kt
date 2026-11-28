@@ -273,6 +273,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     val referencePageIndex by vm.referencePageIndex.collectAsState()
     val lowStock by vm.lowStock.collectAsState()
     val outOfStock by vm.outOfStock.collectAsState()
+    val stockMovements by vm.stockMovements.collectAsState()
     val recentSales by vm.recentSales.collectAsState()
     val activeDebts by vm.activeDebts.collectAsState()
     val paidDebts by vm.paidDebts.collectAsState()
@@ -482,7 +483,37 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     }
                 }
                 2 -> { Text("المبيعات", color = Crimson, fontWeight = FontWeight.Bold); Button(onClick = { showSale = true }, modifier = Modifier.fillMaxWidth()) { Text("عملية بيع جديدة") }; if (session.role == "manager") OutlinedButton(onClick = { showReports = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والتقارير") } }
-                3 -> { Text("المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("الكل", "نواقص", "نفد").forEachIndexed { index, label -> FilterChip(selected = stockFilterTab == index, onClick = { stockFilterTab = index }, label = { Text(label) }) } }; val stockRows = when (stockFilterTab) { 1 -> lowStock; 2 -> outOfStock; else -> allMedicines }; if (stockRows.isEmpty()) Text("لا توجد أصناف في هذا القسم.", color = Muted) else MedicineStockList(stockRows, session.role == "manager") { selected = it } }
+                3 -> {
+                    Text("المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("الكل", "نواقص", "نفد").forEachIndexed { index, label ->
+                            FilterChip(selected = stockFilterTab == index, onClick = { stockFilterTab = index }, label = { Text(label) })
+                        }
+                    }
+                    val stockRows = when (stockFilterTab) { 1 -> lowStock; 2 -> outOfStock; else -> allMedicines }
+                    if (stockRows.isEmpty()) Text("لا توجد أصناف في هذا القسم.", color = Muted)
+                    else MedicineStockList(stockRows, session.role == "manager") { selected = it }
+                    Divider(color = Muted.copy(alpha = 0.25f))
+                    Text("سجل حركات المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("آخر 100 حركة مسجلة على هذا الجهاز.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (stockMovements.isEmpty()) {
+                        Text("لا توجد حركات مسجلة حتى الآن.", color = Muted)
+                    } else {
+                        stockMovements.forEach { entry ->
+                            val movement = entry.movement
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(entry.medicineName, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
+                                        Text(movement.reason, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                        Text(java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(movement.createdAt)), color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(if (movement.delta > 0) "+${movement.delta}" else movement.delta.toString(), color = if (movement.delta > 0) Blue else Crimson, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> {
                     Text("المزيد", color = Crimson, fontWeight = FontWeight.Bold)
                     OutlinedButton(onClick = { showDebts = true }, modifier = Modifier.fillMaxWidth()) { Text("مديونيات العملاء") }
