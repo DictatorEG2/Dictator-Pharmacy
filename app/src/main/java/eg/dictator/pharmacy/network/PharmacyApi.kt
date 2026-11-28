@@ -28,6 +28,7 @@ object PharmacyApi {
         val payload = JSONObject().put("code", inviteCode.trim().uppercase()).put("deviceName", deviceName.trim())
         val connection = (URL("$BASE_URL/v1/enroll").openConnection() as HttpURLConnection)
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
@@ -62,6 +63,7 @@ object PharmacyApi {
         require(token.matches(Regex("^[a-f0-9]{64}$"))) { "رمز الدخول غير صحيح" }
         val connection = (URL("$BASE_URL/v1/me").openConnection() as HttpURLConnection)
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = "GET"
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
@@ -107,6 +109,7 @@ object PharmacyApi {
 
         val connection = (URL("$BASE_URL/v1/pharmacies").openConnection() as HttpURLConnection)
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
