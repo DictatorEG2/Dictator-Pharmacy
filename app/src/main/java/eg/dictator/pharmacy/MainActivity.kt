@@ -285,9 +285,14 @@ class PharmacyViewModel(
                     val remotePage = withContext(Dispatchers.IO) {
                         PharmacyDataApi.listMedicines(session.token, page = page)
                     }
-                    remotePage.forEach { item ->
-                        val old = dao.medicineByRemoteId(item.id)
-                        dao.upsertRemoteMedicine(
+                    val pageIds = remotePage.map { it.id }
+                    val existingByRemoteId = if (pageIds.isEmpty()) emptyMap() else {
+                        dao.medicinesByRemoteIds(pageIds).associateBy { it.remoteId }
+                    }
+                    val syncedAt = System.currentTimeMillis()
+                    if (remotePage.isNotEmpty()) {
+                        dao.upsertRemoteMedicines(remotePage.map { item ->
+                            val old = existingByRemoteId[item.id]
                             Medicine(
                                 id = old?.id ?: 0,
                                 name = item.name,
@@ -297,11 +302,11 @@ class PharmacyViewModel(
                                 minimumQuantity = item.lowStockThreshold,
                                 barcode = item.barcode,
                                 imageUri = old?.imageUri,
-                                updatedAt = System.currentTimeMillis(),
+                                updatedAt = syncedAt,
                                 remoteId = item.id
                             )
-                        )
-                        remoteIds += item.id
+                        })
+                        remoteIds += pageIds
                     }
                     if (remotePage.size < 20) {
                         catalogueComplete = true
