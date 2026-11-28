@@ -15,7 +15,7 @@ internal object MedicinePackageImages {
         val file: String,
         val accepts: (String) -> Boolean = { true }
     ) {
-        val url: String get() = "https://commons.wikimedia.org/wiki/Special:FilePath/$file?width=512"
+        val url: String get() = "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
     }
 
     private val matches = listOf(
