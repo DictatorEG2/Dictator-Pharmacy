@@ -620,6 +620,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         initialName = selectedReference?.let { if (it.commercialNameAr.isNotBlank() && it.commercialNameEn.isNotBlank()) it.commercialNameAr + " / " + it.commercialNameEn else it.commercialNameAr.ifBlank { it.commercialNameEn } } ?: "",
         initialCategory = selectedReference?.drugClass ?: "",
         initialPrice = selectedReference?.priceEgp?.toString() ?: "",
+        initialImageUri = selectedReference?.let { MedicinePackageImages.forReference(it) },
         onDismiss = { showAdd = false; selectedReference = null },
         onSave = { name, category, price, quantity, imageUri, done ->
             vm.addMedicine(name, category, price, quantity, imageUri, done)
