@@ -63,3 +63,17 @@ Other reviewed references:
 - The Egyptian Drug Authority database is an official registration lookup, not a verified bulk package-image feed: https://edaegypt.gov.eg/
 
 No image from the research datasets above has been mapped to a medicine yet. Keep unmatched catalogue items on the neutral placeholder until an exact package match and permitted reuse are verified.
+
+
+## 150-package open image dataset — label index recovered (2026-11-29)
+
+A public research mirror contains the class-label index for the Mendeley dataset **Mobile-Captured Pharmaceutical Medication Packages** (DOI 10.17632/bjy2svvmn8.1). The source dataset page reports 3,900 captured package images, 150 distinct packages, and 26 images per package, under CC BY 4.0. A public GitHub mirror of a project using this dataset exposes the 150 package labels in `turkish_pill/models/classification/class_names.txt`; the exact label list is preserved in `data/open-package-dataset-class-names.txt`.
+
+Important provenance and usage notes:
+- The dataset page does not state the country where the package photos were captured. Some recovered labels correspond to products also marketed in Egypt, but this does not establish that the photographed packaging is the Egyptian-market variant.
+- The image archive's Mendeley API endpoint returned HTTP 401 in the automated audit runner. Therefore no original image files have been imported or redistributed by this project yet.
+- The class labels are being compared against the Egyptian medicine catalogue to produce ranked candidate matches. Similarity is for triage only; it does not prove the photographed pack matches the catalogue record's strength, dosage form, manufacturer, or pack size.
+- No dataset image may be assigned to a medicine record or shown in the app until the actual package image has been inspected and the exact product/variant verified.
+- Credit: Esraa Abdelmaksoud, Ahmed Gadallah, and Ahmed Asad, “Mobile-Captured Pharmaceutical Medication Packages” (2022), Mendeley Data, V1, DOI 10.17632/bjy2svvmn8.1, CC BY 4.0. Label mirror: https://github.com/code-alchemist01/PharmaAPP/blob/main/turkish_pill/models/classification/class_names.txt
+
+Automated comparison workflow: `.github/workflows/medicine-image-dataset-audit.yml`. It downloads the public Egyptian catalogue and emits a CSV with the top five candidate records for each of the 150 source labels. The output is a review queue, not an approved image map.
