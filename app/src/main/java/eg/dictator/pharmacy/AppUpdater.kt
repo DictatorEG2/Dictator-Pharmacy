@@ -188,7 +188,7 @@ object AppUpdater {
 
     private fun validateReleaseUrl(value: String) {
         val uri = Uri.parse(value)
-        if (uri.scheme != "https" || uri.host !in releaseHosts || uri.userInfo != null) {
+        if (uri.scheme != "https" || uri.host !in releaseHosts || uri.userInfo != null || (uri.port != -1 && uri.port != 443)) {
             throw IOException("رابط تنزيل التحديث غير موثوق.")
         }
     }
