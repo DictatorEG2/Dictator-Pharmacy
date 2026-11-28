@@ -220,6 +220,7 @@ internal class PharmacyViewModel(
     val allMedicines = dao.allMedicines().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val lowStock = dao.lowStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val outOfStock = dao.outOfStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val stockMovements = dao.observeStockMovements().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val recentSales = dao.recentSales().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val debtSort = MutableStateFlow(2)
     val activeDebts = debtSort.flatMapLatest { dao.activeDebts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -329,6 +330,16 @@ internal class PharmacyViewModel(
                         remoteId = remoteId
                     )
                 )
+                if (quantity > 0) {
+                    val saved = dao.medicineByRemoteId(remoteId) ?: error("تمت إضافة الدواء لكن تعذر العثور عليه محليًا")
+                    dao.insertMovement(
+                        StockMovement(
+                            medicineId = saved.id,
+                            delta = quantity,
+                            reason = "رصيد افتتاحي عند إضافة الدواء"
+                        )
+                    )
+                }
                 done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
