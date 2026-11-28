@@ -565,18 +565,23 @@ async function reportsApi(request, env, device, url, path) {
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from)
     return json({error:"valid_from_and_to_required"},400);
   const [summary,top] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS sale_count,COALESCE(SUM(s.total_minor),0) AS revenue_minor,
+    env.DB.prepare(`SELECT COUNT(*) AS sale_count,
+      COALESCE(SUM(MAX(0,s.total_minor-COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0))),0) AS revenue_minor,
       COALESCE(SUM((SELECT COALESCE(SUM(p.amount_minor),0) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id)),0) AS paid_minor
       FROM sales s WHERE s.pharmacy_id=? AND s.status='completed' AND s.created_at>=? AND s.created_at<?`)
       .bind(device.pharmacy_id,from,to).first(),
-    env.DB.prepare(`SELECT si.medicine_id,si.medicine_name_snapshot AS medicine_name,SUM(si.quantity) AS sold_quantity,
-      SUM(si.line_total_minor) AS revenue_minor FROM sale_items si JOIN sales s ON s.id=si.sale_id AND s.pharmacy_id=si.pharmacy_id
+    env.DB.prepare(`SELECT si.medicine_id,si.medicine_name_snapshot AS medicine_name,
+      SUM(MAX(0,si.quantity-COALESCE((SELECT SUM(r.quantity) FROM sale_returns r WHERE r.sale_item_id=si.id AND r.pharmacy_id=si.pharmacy_id),0))) AS sold_quantity,
+      SUM(MAX(0,si.line_total_minor-si.discount_minor-COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_item_id=si.id AND r.pharmacy_id=si.pharmacy_id),0))) AS revenue_minor
+      FROM sale_items si JOIN sales s ON s.id=si.sale_id AND s.pharmacy_id=si.pharmacy_id
       WHERE si.pharmacy_id=? AND s.status='completed' AND s.created_at>=? AND s.created_at<?
-      GROUP BY si.medicine_id,si.medicine_name_snapshot ORDER BY sold_quantity DESC,revenue_minor DESC LIMIT 10`)
+      GROUP BY si.medicine_id,si.medicine_name_snapshot
+      HAVING sold_quantity>0 ORDER BY sold_quantity DESC,revenue_minor DESC LIMIT 10`)
       .bind(device.pharmacy_id,from,to).all()
   ]);
   const revenue = summary?.revenue_minor || 0, paid = summary?.paid_minor || 0;
-  return json({from,to,saleCount:summary?.sale_count||0,revenueMinor:revenue,paidMinor:paid,dueMinor:Math.max(0,revenue-paid),topSelling:top.results||[]});
+  return json({from,to,saleCount:summary?.sale_count||0,revenueMinor:revenue,paidMinor:paid,
+    dueMinor:Math.max(0,revenue-paid),refundDueMinor:Math.max(0,paid-revenue),topSelling:top.results||[]});
 }
 
 async function salesApi(request, env, device, path) {
