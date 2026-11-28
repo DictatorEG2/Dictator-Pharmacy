@@ -29,6 +29,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p audit
+          curl --fail --location --retry 3 --output audit/mendeley-3900-dataset-page.html https://data.mendeley.com/datasets/bjy2svvmn8/1
+          curl --fail --location --retry 3 --output audit/mendeley-2000-dataset-page.html https://data.mendeley.com/datasets/bsmy5jjysy/3
           curl --fail --location --retry 3 --output /tmp/eg_drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
           python -m pip install --disable-pip-version-check rapidfuzz
           python - <<'PY'
