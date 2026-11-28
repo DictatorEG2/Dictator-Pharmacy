@@ -43,8 +43,12 @@ object AppUpdater {
             instanceFollowRedirects = false
         }
         try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IOException("تعذر فحص التحديثات (HTTP ${connection.responseCode}).")
+            val responseCode = connection.responseCode
+            // GitHub returns 404 when no non-draft release exists yet. This is a
+            // normal first-install state, not a network failure.
+            if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) return null
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("تعذر فحص التحديثات (HTTP $responseCode).")
             }
 
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
