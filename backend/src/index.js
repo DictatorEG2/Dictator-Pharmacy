@@ -20,7 +20,7 @@ async function body(request) {
 }
 async function auth(request, env) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token || token.length < 32) return null;
+  if (!token || !/^[a-f0-9]{64}$/i.test(token)) return null;
   const tokenHash = await hash(token);
   const device = await env.DB.prepare("SELECT d.id,d.name,d.role,d.status,d.pharmacy_id FROM devices d JOIN pharmacies p ON p.id=d.pharmacy_id WHERE d.token_hash=? AND d.status='active' AND p.status='active'").bind(tokenHash).first();
   if (device) await env.DB.prepare("UPDATE devices SET last_seen_at=? WHERE id=? AND pharmacy_id=?").bind(now(), device.id, device.pharmacy_id).run();
