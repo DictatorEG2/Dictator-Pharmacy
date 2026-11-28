@@ -1,5 +1,19 @@
 # Dictator Pharmacy — Project State
 
+## Current verified checkpoint — 2026-11-28 20:04 UTC
+This checkpoint supersedes conflicting status statements in older historical checkpoints below.
+
+- Repository: `DictatorEG2/Dictator-Pharmacy`; active branch: `main`.
+- PR #1 is merged. Latest verified workflow commit: `77bd2d18857ee457f69b1c7c066dc21ee66abfce`.
+- Production D1 migrations 0001–0006 are now applied successfully. The pre-existing multi-pharmacy schema was inspected read-only first: all three `pharmacy_id` columns, their foreign keys, required indexes, the `pharmacies` table, and `registration_limits` table matched migration 0002. Only then was the missing `0002_multi_pharmacy.sql` tracking row reconciled; no business rows or schema objects were deleted.
+- Verified pre-existing data before reconciliation: 4 devices, 1 invitation, 24 audit-log rows.
+- Cloudflare Worker `dictator-pharmacy` deployed successfully. Cloudflare deployment version ID: `56ad495e-69b0-4b89-813a-f9576af8b80b`.
+- GitHub Actions run `46184142239` completed successfully: backend syntax and atomic-return tests passed; Android Debug APK built; permanent signing secrets/keystore validated; signed Release APK built and verified with `apksigner`. Artifacts: `dictator-pharmacy-debug` (ID `15279086210`) and `dictator-pharmacy-signed-validation` (ID `15278488796`, short-lived validation artifact).
+- No GitHub Release/tag `v0.3.0` has been published yet. The signed APK has not yet been installed over an earlier build on a physical device; that acceptance test remains outstanding.
+- Do not describe the app as production-ready until real-device, multi-device, and update-install acceptance tests pass. Preserve the same permanent signing keystore for every future update.
+- The medicine reference dataset contains no verified package photos. Do not invent or misassociate product photos; use a licensed/verified source or neutral placeholder.
+
+
 Last updated: 2026-11-28
 
 ## Repository and workflow
