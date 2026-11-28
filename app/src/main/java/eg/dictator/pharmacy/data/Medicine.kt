@@ -122,7 +122,7 @@ data class CustomerDebtWithDetails(
 @Entity(
     tableName = "sale_returns",
     foreignKeys = [ForeignKey(entity = SaleItem::class, parentColumns = ["id"], childColumns = ["saleItemId"], onDelete = ForeignKey.RESTRICT)],
-    indices = [Index("saleItemId"), Index("createdAt")]
+    indices = [Index("saleItemId"), Index("createdAt"), Index(value = ["remoteOperationId"], unique = true)]
 )
 data class SaleReturn(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -131,9 +131,20 @@ data class SaleReturn(
     val quantity: Int,
     val refundAmount: Double,
     val reason: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val remoteOperationId: String? = null
 )
 
+
+@Entity(tableName = "pending_sale_returns", indices = [Index("createdAt")])
+data class PendingSaleReturn(
+    @PrimaryKey val operationKey: String,
+    val operationId: String,
+    val saleItemId: Long,
+    val quantity: Int,
+    val reason: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 @Entity(
     tableName = "medicine_reference",
