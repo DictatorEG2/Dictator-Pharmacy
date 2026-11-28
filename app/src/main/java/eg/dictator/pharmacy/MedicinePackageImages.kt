@@ -47,11 +47,14 @@ internal object MedicinePackageImages {
     fun forReference(reference: MedicineReference): String? {
         val english = normalizeMedicineQuery(reference.commercialNameEn)
         val arabic = normalizeMedicineQuery(reference.commercialNameAr)
-        val candidate = listOf(english, arabic).firstOrNull { it.isNotBlank() } ?: return null
+        val candidates = listOf(english, arabic).filter { it.isNotBlank() }
+        if (candidates.isEmpty()) return null
         val match = matches.firstOrNull { entry ->
-            val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
-                candidate.startsWith(normalizeMedicineQuery(it) + " ") }
-            alias && entry.accepts(candidate)
+            candidates.any { candidate ->
+                val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
+                    candidate.startsWith(normalizeMedicineQuery(it) + " ") }
+                alias && entry.accepts(candidate)
+            }
         }
         return match?.url
     }
