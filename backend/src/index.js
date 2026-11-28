@@ -385,7 +385,7 @@ async function salesReadApi(request, env, device, url, path) {
         .bind(device.pharmacy_id,...ids).all(),
       env.DB.prepare("SELECT sale_id,amount_minor,payment_method,notes,created_at FROM sale_payments WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
         .bind(device.pharmacy_id,...ids).all(),
-      env.DB.prepare("SELECT sale_id,sale_item_id,quantity,refund_minor,restock,reason,created_at FROM sale_returns WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
+      env.DB.prepare("SELECT id,sale_id,sale_item_id,quantity,refund_minor,restock,reason,created_at FROM sale_returns WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
         .bind(device.pharmacy_id,...ids).all()
     ]);
     const items = itemsResult.results || [], payments = paymentsResult.results || [], returns = returnsResult.results || [];
