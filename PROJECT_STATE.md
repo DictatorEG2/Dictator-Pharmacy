@@ -6,10 +6,16 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest implementation commit at this checkpoint: `9bc1a20916f0325f1080c6adcc50905839849715`.
+- Latest implementation commit at this checkpoint: `34de066e407575b1dfefaaf551cb3be93a9d4338`.
 - Latest completed CI run verified during this continuation: `46170420720` on commit `fff7868c70a7546e5aa3e70e76d86945bf667708` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. The later commit `9bc1a20916f0325f1080c6adcc50905839849715` contains a further Android-only stock reconciliation/pagination race fix and has not yet received a CI run.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
-- No production Worker deployment or production database migration is confirmed by this state file.
+- Permanent Android signing secrets and the keystore were successfully validated by GitHub Actions run `46176624086`; its signed Release APK was built, signature-verified, and uploaded as a 7-day artifact. No public GitHub Release exists yet (`/releases/latest` currently returns 404 because the release list is empty).
+- Current installed app baseline is version 0.2.0. Branch version has been bumped to 0.3.0 (versionCode 3) so the next signed Release can be detected as an upgrade.
+- AppUpdater now treats GitHub's 404 response for an empty Releases list as “no release available” rather than showing an HTTP 404 failure.
+- Medicine directory search now has a bounded typo-tolerant fallback: after no exact partial matches, it checks at most 250 candidates sharing the first three normalized characters and ranks close matches. This still requires a successful Android build and device acceptance test.
+- The Worker deploy workflow now checks Cloudflare secrets as required, applies pending remote D1 migrations from the configured migrations directory, then deploys the Worker. It remains restricted to pushes to `main`; pull-request runs intentionally skip production deployment.
+- User confirms `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are present. Production migration/deployment is not yet confirmed.
+- The medicine reference dataset contains no package photos. Do not invent or misassociate product photos; a licensed/verified Egyptian medicine image source or a verified per-product image mapping is still required.
 
 ## Product and UX decisions
 - Android app: Kotlin, Jetpack Compose, application ID `eg.dictator.pharmacy`.
@@ -49,7 +55,7 @@ Last updated: 2026-11-28
 
 ## Important incomplete work / known limitations
 - Automatic update flow still requires end-to-end verification with a published, permanently signed Release installed over an earlier build. The permission-return hand-off and automatic check-on-connect logic are implemented, but permanent signing secrets are not confirmed configured.
-- Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
+- Permanent signing keystore/secrets are configured and passed automated validation. Preserve this exact signing identity for all future updates.
 - The current Actions workflow builds a Debug APK on PRs. Latest completed build `46165527770` passed on current branch head `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`, including Android Debug APK, backend syntax, and atomic-return SQLite regression tests. The Worker deploy job was skipped in the PR run.
 - Cloudflare production Worker deployment and production D1 migration state are not confirmed. Production migrations 0001–0004 were previously verified as applied; migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are pending verification/application, in that order. Do not rerun migrations 0001–0004.
 - Medicine refresh still performs page-by-page synchronization and needs failure-injection tests to confirm recovery after a partial network interruption.
@@ -58,7 +64,7 @@ Last updated: 2026-11-28
 - PDF, Excel, and Word export is incomplete.
 - Cloud return recording and stock-ledger updates are now atomic and idempotent at the D1 layer, but actual cash payout/disbursement tracking for overpaid invoices, cross-device return-history reconciliation, and failure/retry tests remain incomplete. Do not use real pharmacy transactions until those paths are tested.
 - Full real-device workflow tests, multi-device sync tests, and signed update installation tests remain outstanding. Manual stock return currently adds stock as a new adjustment batch; it does not model supplier credit or invoice-based cash refunds.
-- The permanent Android signing keystore/secrets are still unconfirmed. Do not switch signing identities or publish a Release.
+- The permanent Android signing keystore/secrets passed validation. Never switch signing identities.
 - No complete, verified coverage of all medicine package photos exists.
 
 - Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, security, code-quality, and release rules.
