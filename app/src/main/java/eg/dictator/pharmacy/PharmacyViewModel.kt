@@ -226,6 +226,7 @@ internal class PharmacyViewModel(
     private val mutableHasMoreStockMovements = MutableStateFlow(true)
     val hasMoreStockMovements = mutableHasMoreStockMovements.asStateFlow()
     private var loadingStockMovements = false
+    private var stockMovementGeneration = 0
 
     init {
         loadMoreStockMovements()
@@ -234,21 +235,26 @@ internal class PharmacyViewModel(
     fun loadMoreStockMovements() {
         if (loadingStockMovements || !mutableHasMoreStockMovements.value) return
         loadingStockMovements = true
+        val generation = stockMovementGeneration
         viewModelScope.launch {
             try {
                 val offset = mutableStockMovements.value.size
                 val page = withContext(Dispatchers.IO) {
                     dao.stockMovementsPage(stockMovementPageSize, offset)
                 }
-                mutableStockMovements.value = if (offset == 0) page else mutableStockMovements.value + page
-                mutableHasMoreStockMovements.value = page.size == stockMovementPageSize
+                if (generation == stockMovementGeneration) {
+                    mutableStockMovements.value = if (offset == 0) page else mutableStockMovements.value + page
+                    mutableHasMoreStockMovements.value = page.size == stockMovementPageSize
+                }
             } finally {
-                loadingStockMovements = false
+                if (generation == stockMovementGeneration) loadingStockMovements = false
             }
         }
     }
 
     private fun refreshStockMovements() {
+        stockMovementGeneration++
+        loadingStockMovements = false
         mutableStockMovements.value = emptyList()
         mutableHasMoreStockMovements.value = true
         loadMoreStockMovements()
@@ -373,6 +379,7 @@ internal class PharmacyViewModel(
                     )
                 }
                 refreshStockMovements()
+                refreshCloudCatalog()
                 done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
