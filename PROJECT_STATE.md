@@ -163,11 +163,13 @@ Last updated: 2026-11-28
 
 
 ## Checkpoint — 2026-11-28 (curated medicine package photos)
-- Added `MedicinePackageImages.kt` with a curated set of 10 static Wikimedia Commons image mappings: Atarax, Bactroban 20 mg ointment, Betadine solution, Canesten cream, Augmentin 875/125 mg (1 g) tablets, Betaserc 24 mg tablets, Buspar, Avodart 0.5 mg, Ciproxine 500 mg, and Amlator 10/5 mg.
-- Catalogue cards now prefer a pharmacy's own saved image, then use a curated package image when the brand/strength/form constraints match, otherwise keep the neutral medicine placeholder.
+- Added `MedicinePackageImages.kt` with a curated set of 14 static Wikimedia Commons image mappings: Atarax, Bactroban 20 mg ointment, Betadine solution, Canesten cream, Augmentin 875/125 mg (1 g) tablets, Betaserc 24 mg tablets, Buspar, Avodart 0.5 mg, Ciproxine 500 mg, Amlator 10/5 mg, Duphalac 200 ml, Fucicort 20 g cream, Fromilid 500 mg tablets, and Ebixa 20 mg tablets.
+- Catalogue cards and the inventory list now prefer a pharmacy's own saved image, then use a curated package image when the brand/strength/form constraints match, otherwise keep the neutral medicine placeholder.
 - When a catalogue item with a curated image is added to local stock, the image URL is prefilled and saved with the medicine so it also appears in the inventory and sales lists.
 - No search API or private image API was added. Static Wikimedia Commons file URLs are loaded through the app's existing Coil image dependency; therefore these curated images require internet access and are not yet bundled for offline use.
 - Added `docs/MEDICINE_IMAGE_ATTRIBUTION.md` with source pages, authors and license details. The available images may show non-Egyptian market packaging; they are explicitly visual references only. Strength/form checks are applied where the source image identifies a specific variant. Do not use the image to identify the actual pack, confirm a dose, or make dispensing decisions.
 - Coverage is intentionally partial. The Egyptian 27K+ catalogue still has no complete, verified image dataset. Unmatched entries continue to show the placeholder rather than an unrelated image.
-- Commits: `f9bae2d` (resolver), `395263f` (catalogue), `ff34da4` (prefill stock image), `3774c37` (persist image to stock), `e893fbf` (Arabic/English match), `12ddf61` (more mappings), `9576f35` and `6fbee86` (attribution docs).
+- Commits: `f9bae2d` (resolver), `395263f` (catalogue), `ff34da4` (prefill stock image), `3774c37` (persist image to stock), `e893fbf` (Arabic/English match), `12ddf61` (more mappings), `9576f35`, `6fbee86`, `13a8123`, and `3655f14` (attribution and expanded image mappings).
 - Build/CI status: not yet verified for this checkpoint. Do not publish a new APK or claim successful build until the latest GitHub Actions run is green and images are tested on-device.
+
+- Additional verification checkpoint: app manifest already includes INTERNET permission and Coil Compose 2.7.0 is already installed, so no new runtime permission or dependency was introduced. Existing stock items also receive a read-only image fallback by exact product-name mapping; newly added catalogue items retain the chosen static image URL in their existing `imageUri` field.
