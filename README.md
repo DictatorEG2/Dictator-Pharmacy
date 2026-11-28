@@ -7,7 +7,8 @@ Arabic-first, offline-first Android pharmacy management app.
 ## First-release scope
 - Medicine catalog: partial-name search, categories, price, barcode and image.
 - Stock: arbitrary add/subtract quantities, low-stock and out-of-stock lists, movement history.
-- Sales: atomic stock deduction and daily/weekly/monthly best-seller reports.
+- Sales: atomic stock deduction, invoice discounts, idempotent returns against original unexpired batches, and daily/weekly/monthly net best-seller reports.
+- Returns are recorded in the cloud ledger with quantity caps and net-of-discount refund values. Cash payout tracking for overpaid invoices remains outstanding.
 - Debtors: customer balances, itemized purchases, partial payments and settlement. PDF/Excel/Word exports remain outstanding.
 - Manager/staff roles with pharmacy join code or QR and multi-device synchronization.
 - Planned: encrypted manual/automatic backups with restore (not implemented yet).
