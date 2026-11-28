@@ -119,19 +119,23 @@ internal class PharmacyViewModel(
                     )
                 )
 
-                dao.clearSaleItems(localSaleId)
                 if (details.items.isNotEmpty()) {
-                    dao.insertSaleItems(details.items.map { item ->
-                        SaleItem(
-                            saleId = localSaleId,
-                            medicineId = localMedicineByRemoteId[item.medicineId]?.id ?: 0L,
-                            medicineName = item.medicineName,
-                            unitPrice = item.unitPriceMinor / 100.0,
-                            quantity = item.quantity,
-                            lineTotal = item.lineTotalMinor / 100.0,
-                            remoteId = item.id
-                        )
-                    })
+                    val remoteItemIds = details.items.map { it.id }
+                    val knownItemIds = dao.saleItemsByRemoteIds(remoteItemIds).mapNotNull { it.remoteId }.toSet()
+                    val newItems = details.items.filterNot { it.id in knownItemIds }
+                    if (newItems.isNotEmpty()) {
+                        dao.insertSaleItems(newItems.map { item ->
+                            SaleItem(
+                                saleId = localSaleId,
+                                medicineId = localMedicineByRemoteId[item.medicineId]?.id ?: 0L,
+                                medicineName = item.medicineName,
+                                unitPrice = item.unitPriceMinor / 100.0,
+                                quantity = item.quantity,
+                                lineTotal = item.lineTotalMinor / 100.0,
+                                remoteId = item.id
+                            )
+                        })
+                    }
                 }
 
                 if (sale.dueMinor > 0 || oldDebt != null) {
