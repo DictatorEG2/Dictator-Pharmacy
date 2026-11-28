@@ -220,7 +220,39 @@ internal class PharmacyViewModel(
     val allMedicines = dao.allMedicines().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val lowStock = dao.lowStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val outOfStock = dao.outOfStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val stockMovements = dao.observeStockMovements().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val stockMovementPageSize = 20
+    private val mutableStockMovements = MutableStateFlow<List<StockMovementWithMedicine>>(emptyList())
+    val stockMovements = mutableStockMovements.asStateFlow()
+    private val mutableHasMoreStockMovements = MutableStateFlow(true)
+    val hasMoreStockMovements = mutableHasMoreStockMovements.asStateFlow()
+    private var loadingStockMovements = false
+
+    init {
+        loadMoreStockMovements()
+    }
+
+    fun loadMoreStockMovements() {
+        if (loadingStockMovements || !mutableHasMoreStockMovements.value) return
+        loadingStockMovements = true
+        viewModelScope.launch {
+            try {
+                val offset = mutableStockMovements.value.size
+                val page = withContext(Dispatchers.IO) {
+                    dao.stockMovementsPage(stockMovementPageSize, offset)
+                }
+                mutableStockMovements.value = if (offset == 0) page else mutableStockMovements.value + page
+                mutableHasMoreStockMovements.value = page.size == stockMovementPageSize
+            } finally {
+                loadingStockMovements = false
+            }
+        }
+    }
+
+    private fun refreshStockMovements() {
+        mutableStockMovements.value = emptyList()
+        mutableHasMoreStockMovements.value = true
+        loadMoreStockMovements()
+    }
     val recentSales = dao.recentSales().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val debtSort = MutableStateFlow(2)
     val activeDebts = debtSort.flatMapLatest { dao.activeDebts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -365,6 +397,7 @@ internal class PharmacyViewModel(
                     now = now
                 )
                 check(updated) { "تم تعديل المخزون بالخادم لكن تعذر تحديث سجل الجهاز؛ أعد المزامنة." }
+                refreshStockMovements()
                 done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
@@ -427,6 +460,7 @@ internal class PharmacyViewModel(
                 require(refundMinor >= 0L) { "لم تصل قيمة المرتجع المعتمدة من الخادم" }
                 val refund = dao.recordSaleReturn(saleItemId, quantity, reason, refundMinor / 100.0, stableOperationId)
                 dao.deletePendingSaleReturn(key)
+                refreshStockMovements()
                 refreshCloudCatalog()
                 done(Result.success(refund))
             } catch (error: Exception) { done(Result.failure(error)) }
