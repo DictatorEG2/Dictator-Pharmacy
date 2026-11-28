@@ -10,3 +10,13 @@
 - Preserve the existing permanent signing key and v0.3.0 release; do not publish another release without explicit approval.
 
 Last updated: 2026-11-29
+
+
+## Checkpoint — 2026-11-29 (150 package labels recovered)
+- Recovered all 150 product class labels from a public GitHub mirror of a project using the Mendeley Mobile-Captured Pharmaceutical Medication Packages dataset. The source Mendeley page reports 3,900 package photos / 150 distinct packages / 26 angles per package, CC BY 4.0.
+- Added the exact 150 class labels to data/open-package-dataset-class-names.txt.
+- Mendeley public dataset API returned HTTP 401 from the automated runner, so the actual image archive was not downloaded. Do not claim these 3,900 images are present in this repository or app.
+- Added an Actions workflow to compare each label with the 27K+ Egyptian medicine CSV and output top-five candidate catalogue matches. Candidates require visual confirmation of exact strength/form/pack/manufacturer; no auto-mapping is allowed.
+- The dataset page does not explicitly identify the package-photo capture country. Some labels overlap with Egyptian brands, but packaging-market identity must be confirmed before display.
+- Previous build repair is verified: run 46199316159 completed successfully for assemble, signing-validation, backend-check, worker-deploy, and publish-release. The existing v0.3.0 release remains protected; no new release was authorized or created.
+- Latest dataset candidate comparison run: 46204025332 (in progress at checkpoint time).
