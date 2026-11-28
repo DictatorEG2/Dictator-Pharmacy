@@ -160,3 +160,14 @@ Last updated: 2026-11-28
 - The workflow change was committed to `feature/premium-pharmacy-refresh` as `5a0b4997d2ada0f15569494c331bb5eae4496682`. The PR update should trigger CI; the signing secrets are not considered verified until the signing-validation job reports success.
 - Worker deployment remains restricted to a push on `main`; a PR run correctly skips it. Cloudflare credentials and the production D1 migration state are not verified here, so no production Worker deployment or database migration was attempted.
 - PR #1 remains open and Draft. No production merge or release publication was performed.
+
+
+## Checkpoint — 2026-11-28 (curated medicine package photos)
+- Added `MedicinePackageImages.kt` with a curated set of 10 static Wikimedia Commons image mappings: Atarax, Bactroban 20 mg ointment, Betadine solution, Canesten cream, Augmentin 875/125 mg (1 g) tablets, Betaserc 24 mg tablets, Buspar, Avodart 0.5 mg, Ciproxine 500 mg, and Amlator 10/5 mg.
+- Catalogue cards now prefer a pharmacy's own saved image, then use a curated package image when the brand/strength/form constraints match, otherwise keep the neutral medicine placeholder.
+- When a catalogue item with a curated image is added to local stock, the image URL is prefilled and saved with the medicine so it also appears in the inventory and sales lists.
+- No search API or private image API was added. Static Wikimedia Commons file URLs are loaded through the app's existing Coil image dependency; therefore these curated images require internet access and are not yet bundled for offline use.
+- Added `docs/MEDICINE_IMAGE_ATTRIBUTION.md` with source pages, authors and license details. The available images may show non-Egyptian market packaging; they are explicitly visual references only. Strength/form checks are applied where the source image identifies a specific variant. Do not use the image to identify the actual pack, confirm a dose, or make dispensing decisions.
+- Coverage is intentionally partial. The Egyptian 27K+ catalogue still has no complete, verified image dataset. Unmatched entries continue to show the placeholder rather than an unrelated image.
+- Commits: `f9bae2d` (resolver), `395263f` (catalogue), `ff34da4` (prefill stock image), `3774c37` (persist image to stock), `e893fbf` (Arabic/English match), `12ddf61` (more mappings), `9576f35` and `6fbee86` (attribution docs).
+- Build/CI status: not yet verified for this checkpoint. Do not publish a new APK or claim successful build until the latest GitHub Actions run is green and images are tested on-device.
