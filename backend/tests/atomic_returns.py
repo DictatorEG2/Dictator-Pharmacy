@@ -105,6 +105,7 @@ db.execute("""
 CREATE TRIGGER fail_stock_ledger BEFORE INSERT ON stock_movements
 BEGIN SELECT RAISE(ABORT, 'simulated_stock_ledger_failure'); END
 """)
+db.commit()
 try:
     db.execute("BEGIN")
     operation("op-atomic", sale="sale-3")
