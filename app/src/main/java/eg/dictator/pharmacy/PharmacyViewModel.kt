@@ -344,7 +344,16 @@ internal class PharmacyViewModel(
                 withContext(Dispatchers.IO) {
                     PharmacyDataApi.adjustStock(session.token, remoteId, delta, reason)
                 }
-                dao.setRemoteQuantity(remoteId, medicine.quantity + delta, System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val updated = dao.applyRemoteStockAdjustment(
+                    medicineId = medicine.id,
+                    remoteId = remoteId,
+                    quantity = medicine.quantity + delta,
+                    delta = delta,
+                    reason = reason,
+                    now = now
+                )
+                check(updated) { "تم تعديل المخزون بالخادم لكن تعذر تحديث سجل الجهاز؛ أعد المزامنة." }
                 done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
