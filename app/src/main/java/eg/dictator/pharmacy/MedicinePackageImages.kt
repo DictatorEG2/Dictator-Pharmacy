@@ -72,7 +72,7 @@ internal object MedicinePackageImages {
     fun forReference(reference: MedicineReference): String? =
         find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
-    fun forName(name: String): String? = find(listOf(name))
+    fun forName(name: String): String? = find(listOf(name) + name.split('/'))
 
     private fun find(names: List<String>): String? {
         val candidates = names.map(::normalizeMedicineQuery).filter { it.isNotBlank() }
