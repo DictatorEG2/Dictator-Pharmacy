@@ -6,8 +6,8 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest branch commit at this checkpoint: `34d6aa598a6d0d033303a49a924b9260b4eae674`.
-- Latest completed CI run verified during this continuation: `46170035064` on commit `19c5d29eafbb6693e63858347e0b19ffe5e3a46d` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. Later stock-history pagination commits are newer and still require their own CI verification.
+- Latest branch commit at this checkpoint: `9bc1a20916f0325f1080c6adcc50905839849715`.
+- Latest completed CI run verified during this continuation: `46170420720` on commit `fff7868c70a7546e5aa3e70e76d86945bf667708` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. The later commit `9bc1a20916f0325f1080c6adcc50905839849715` contains a further Android-only stock reconciliation/pagination race fix and has not yet received a CI run.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
@@ -120,3 +120,18 @@ Last updated: 2026-11-28
 - Latest code commit: `34d6aa598a6d0d033303a49a924b9260b4eae674`. CI for this commit has not yet been confirmed; do not claim this pagination change is build-verified.
 - The previously completed CI run `46170035064` passed Android Debug APK build/upload and backend syntax plus atomic-return regression tests on the preceding commit. Worker deployment was skipped.
 - PR #1 remains open and Draft. No merge, production Worker deployment, D1 migration, or Release publication was performed.
+
+
+## Final review checkpoint — 2026-11-28
+- Verified the in-app update flow is wired to validated network availability: it checks Releases when the pharmacy screen has validated internet, prompts before download, validates the asset URL/redirect chain, size, SHA-256 and APK ZIP header, and hands installation to Android. Android install confirmation remains required.
+- Verified pending installer handoff is retried on activity resume after the user grants Android's install-from-this-source permission.
+- Verified manual stock adjustments are authorized server-side for manager devices and create cloud stock-movement records. Positive adjustments create a new inventory batch; negative adjustments allocate against eligible unexpired batches and reject insufficient stock.
+- Fixed local stale-quantity risk after manual adjustment by refreshing the cloud catalogue after the immediate local update; this reconciles against the server total if another device changed stock concurrently.
+- Hardened the local 20-row stock movement pagination against a refresh racing an in-flight page request by generation-guarding stale page responses.
+- Sale-return flow remains idempotent: server return endpoint is called first, local transaction records the return/stock increase/movement with a stable operation ID, and cloud catalogue refresh reconciles final stock. Backend regression tests cover atomic return/ledger behavior.
+- Local stock movement screen remains explicitly device-local; there is no confirmed authenticated cloud read endpoint for a complete cross-device movement ledger. Do not describe it as a full shared ledger.
+- Latest code commit: `9bc1a20916f0325f1080c6adcc50905839849715`.
+- Latest confirmed green CI: `46170420720` on prior code commit `fff7868c70a7546e5aa3e70e76d86945bf667708`; the later Android-only fix above still requires CI verification.
+- PR #1 remains open and Draft. No merge, production Worker deployment, D1 migration, signed Release, or production data change was performed.
+- Release publication is still gated on the owner's permanent signing keystore and four GitHub Actions secrets. No permanent signing identity was created or embedded.
+- Remaining acceptance gates: run CI on the latest commit; apply migration 0006 only after explicit approval and confirmed production migration state; test same-key update over an installed prior APK; real-device and multi-device concurrency/stock reconciliation tests.
