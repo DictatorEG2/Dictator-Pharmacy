@@ -82,6 +82,14 @@ function validOptionalText(value, max) {
   const text = String(value).trim();
   return text ? text.slice(0, max) : null;
 }
+function isSafeImageUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
 async function medicineApi(request, env, device, url, path) {
   const match = path.match(/^\/v1\/medicines(?:\/([a-f0-9-]+))?$/i);
   if (!match) return null;
@@ -114,10 +122,7 @@ async function medicineApi(request, env, device, url, path) {
     if (!name || !Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(threshold) || threshold < 0)
       return json({ error: "invalid_medicine_fields" }, 400);
     const image = validOptionalText(input.imageUrl, 2048);
-    if (image) {
-      try { const parsed = new URL(image); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); }
-      catch { return json({ error: "invalid_image_url" }, 400); }
-    }
+    if (image && !isSafeImageUrl(image)) return json({ error: "invalid_image_url" }, 400);
     const id = crypto.randomUUID(), timestamp = now();
     try {
       await env.DB.prepare(`INSERT INTO medicines
@@ -142,10 +147,7 @@ async function medicineApi(request, env, device, url, path) {
     if (!name || !Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(threshold) || threshold < 0)
       return json({ error: "invalid_medicine_fields" }, 400);
     const image = validOptionalText(input.imageUrl, 2048);
-    if (image) {
-      try { const parsed = new URL(image); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error(); }
-      catch { return json({ error: "invalid_image_url" }, 400); }
-    }
+    if (image && !isSafeImageUrl(image)) return json({ error: "invalid_image_url" }, 400);
     try {
       const result = await env.DB.prepare(`UPDATE medicines SET name=?,normalized_name=?,category=?,barcode=?,image_url=?,unit=?,sale_price_minor=?,low_stock_threshold=?,updated_at=?
         WHERE id=? AND pharmacy_id=? AND is_active=1`)
