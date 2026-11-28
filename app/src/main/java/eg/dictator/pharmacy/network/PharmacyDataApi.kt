@@ -200,6 +200,46 @@ object PharmacyDataApi {
         return RemoteSaleDetails(sale, items, payments)
     }
 
+    fun getSaleDetailsBatch(token: String, saleIds: List<String>): List<RemoteSaleDetails> {
+        require(saleIds.isNotEmpty() && saleIds.size <= 20) { "يجب طلب 1 إلى 20 فاتورة في الدفعة" }
+        val ids = saleIds.distinct()
+        require(ids.size == saleIds.size) { "معرّفات الفواتير مكررة" }
+        val rows = request(
+            "/v1/sales/details?ids=${encode(ids.joinToString(","))}",
+            "GET", token, null
+        ).optJSONArray("sales") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val sale = RemoteSale(
+                id = row.optString("id"),
+                invoiceNumber = row.optString("invoice_number").takeIf { it.isNotBlank() && it != "null" },
+                status = row.optString("status"),
+                totalMinor = row.optLong("total_minor"),
+                paidMinor = row.optLong("paid_minor"),
+                dueMinor = row.optLong("due_minor"),
+                createdAt = row.optLong("created_at"),
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+            )
+            val itemRows = row.optJSONArray("items") ?: JSONArray()
+            val items = (0 until itemRows.length()).mapNotNull { itemIndex ->
+                val item = itemRows.optJSONObject(itemIndex) ?: return@mapNotNull null
+                RemoteSaleItem(
+                    medicineId = item.optString("medicine_id"),
+                    medicineName = item.optString("medicine_name_snapshot"),
+                    quantity = item.optInt("quantity"),
+                    unitPriceMinor = item.optLong("unit_price_minor"),
+                    lineTotalMinor = item.optLong("line_total_minor")
+                )
+            }
+            val paymentRows = row.optJSONArray("payments") ?: JSONArray()
+            val payments = (0 until paymentRows.length()).mapNotNull { paymentIndex ->
+                val payment = paymentRows.optJSONObject(paymentIndex) ?: return@mapNotNull null
+                RemotePayment(payment.optLong("amount_minor"), payment.optLong("created_at"))
+            }
+            RemoteSaleDetails(sale, items, payments)
+        }
+    }
+
     fun listAllSales(token: String): List<RemoteSale> {
         val all = mutableListOf<RemoteSale>()
         var page = 1
