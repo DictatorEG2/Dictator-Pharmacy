@@ -22,8 +22,12 @@ async function auth(request, env) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || !/^[a-f0-9]{64}$/i.test(token)) return null;
   const tokenHash = await hash(token);
-  const device = await env.DB.prepare("SELECT d.id,d.name,d.role,d.status,d.pharmacy_id FROM devices d JOIN pharmacies p ON p.id=d.pharmacy_id WHERE d.token_hash=? AND d.status='active' AND p.status='active'").bind(tokenHash).first();
-  if (device) await env.DB.prepare("UPDATE devices SET last_seen_at=? WHERE id=? AND pharmacy_id=?").bind(now(), device.id, device.pharmacy_id).run();
+  const device = await env.DB.prepare("SELECT d.id,d.name,d.role,d.status,d.pharmacy_id,d.last_seen_at FROM devices d JOIN pharmacies p ON p.id=d.pharmacy_id WHERE d.token_hash=? AND d.status='active' AND p.status='active'").bind(tokenHash).first();
+  const timestamp = now();
+  if (device && (device.last_seen_at == null || timestamp - device.last_seen_at >= 60)) {
+    await env.DB.prepare("UPDATE devices SET last_seen_at=? WHERE id=? AND pharmacy_id=?")
+      .bind(timestamp, device.id, device.pharmacy_id).run();
+  }
   return device || null;
 }
 async function manager(request, env) {
