@@ -50,9 +50,9 @@ abstract class MedicineDao {
         FROM stock_movements
         INNER JOIN medicines ON medicines.id = stock_movements.medicineId
         ORDER BY stock_movements.createdAt DESC, stock_movements.id DESC
-        LIMIT 100
+        LIMIT :limit OFFSET :offset
     """)
-    abstract fun observeStockMovements(): Flow<List<StockMovementWithMedicine>>
+    abstract suspend fun stockMovementsPage(limit: Int, offset: Int): List<StockMovementWithMedicine>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertMedicine(medicine: Medicine): Long
