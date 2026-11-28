@@ -8,7 +8,7 @@ Last updated: 2026-11-28
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
 - Latest branch commit at this checkpoint: `d156d388ec65336164aaf0b67974b0517358f074`.
 - Last fully successful build before the return implementation: run `46162584473` on commit `bd4cd73efbd5a25e845238dcb22fd7704eb993c2`; Android Debug APK and backend syntax check succeeded, artifact uploaded, Worker deployment skipped.
-- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room migrations still require a fresh, completed CI run.
+- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room v13 reconciliation migration still require a fresh, completed CI run.
 - CI now includes `backend/tests/atomic_returns.py` in addition to the Worker syntax check.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
@@ -34,6 +34,7 @@ Last updated: 2026-11-28
 - Sale creation now allocates invoice discounts down to sale-item rows so later partial returns calculate the net refund credit correctly.
 - Sales history/details and reports expose net invoice totals after returns; further payments are limited by the net outstanding balance.
 - Android return flow calls the cloud return endpoint before changing local stock. Remote invoice-line IDs are retained in Room, and pending return operation IDs plus completed local return IDs survive app restarts to avoid duplicate stock/refund application.
+- Cross-device return-history reconciliation: batch sale details now include stable return-row IDs; Room v13 imports cloud return rows idempotently after invoice lines are synchronized. Returned invoices are included in the history refresh selection even when no balance remains.
 - Cloud refresh no longer deletes invoice lines that may have local return records.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
 - Cloud catalogue and sales refresh now consume bounded 20-record pages instead of materializing every remote record in one list. Medicine sync fetches existing local rows once per page and writes each page in a batch.
@@ -75,8 +76,8 @@ Last updated: 2026-11-28
 8. Preserve the same permanent signing identity for every upgrade of this application.
 
 ## Next work, in priority order
-1. Obtain a fresh successful CI run for the new backend return code, SQLite trigger regression tests, and Room v12 migrations; fix every failure.
-2. Complete cash payout/refund settlement and cross-device return-history reconciliation; add failure-injection and concurrency tests.
+1. Obtain a fresh successful CI run for the new backend return code, SQLite trigger regression tests, and Room v13 migrations; fix every failure.
+2. Complete cash payout/refund settlement; add backend failure-injection, concurrency and cross-device acceptance tests.
 3. Implement a durable general offline outbox/retry pipeline for sales, stock, customers and debt payments.
 4. Add a configurable server-enforced staff permission matrix and manager UI.
 5. Complete encrypted backup/restore and PDF/Excel/Word exports.
