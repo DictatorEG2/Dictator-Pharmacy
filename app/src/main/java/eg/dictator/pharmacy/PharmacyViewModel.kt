@@ -119,6 +119,23 @@ internal class PharmacyViewModel(
                     )
                 )
 
+                if (details.returns.isNotEmpty()) {
+                    val localReturns = details.returns.mapNotNull { record ->
+                        val localItemId = dao.saleItemLocalIdByRemoteId(record.saleItemId) ?: return@mapNotNull null
+                        val item = dao.saleItemById(localItemId) ?: return@mapNotNull null
+                        SaleReturn(
+                            saleItemId = localItemId,
+                            medicineId = item.medicineId,
+                            quantity = record.quantity,
+                            refundAmount = record.refundMinor / 100.0,
+                            reason = record.reason,
+                            createdAt = record.createdAt * 1000L,
+                            remoteReturnId = record.id
+                        )
+                    }
+                    if (localReturns.isNotEmpty()) dao.insertRemoteSaleReturns(localReturns)
+                }
+
                 if (details.items.isNotEmpty()) {
                     val remoteItemIds = details.items.map { it.id }
                     val knownItemIds = dao.saleItemsByRemoteIds(remoteItemIds).mapNotNull { it.remoteId }.toSet()
