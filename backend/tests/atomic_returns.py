@@ -39,12 +39,12 @@ def operation(op, sale="sale-1", pharmacy="pharmacy-1", digest="hash"):
         (pharmacy, op, sale, digest),
     )
 
-def insert_return(op, item, quantity, refund, restock=1, sale="sale-1", pharmacy="pharmacy-1"):
+def insert_return(op, item, quantity, refund, restock=1, sale="sale-1", pharmacy="pharmacy-1", batch="batch-1"):
     db.execute(
         "INSERT INTO sale_returns(id,pharmacy_id,sale_id,sale_item_id,medicine_id,batch_id,device_id,"
         "operation_id,quantity,refund_minor,restock,reason,created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        ("return-" + op, pharmacy, sale, item, "med-1", "batch-1", "device-1",
+        ("return-" + op, pharmacy, sale, item, "med-1", batch, "device-1",
          op, quantity, refund, restock, "customer return", 2),
     )
 
@@ -98,12 +98,12 @@ db.execute(
 db.execute("INSERT INTO inventory_batches VALUES('batch-expired','pharmacy-1','med-1','2000-01-01',0,1)")
 operation("op-expired", sale="sale-2")
 try:
-    insert_return("op-expired", "item-2", 1, 500, restock=1, sale="sale-2")
+    insert_return("op-expired", "item-2", 1, 500, restock=1, sale="sale-2", batch="batch-expired")
     raise AssertionError("expired batch was restocked")
 except sqlite3.IntegrityError as exc:
     assert "return_batch_not_restockable" in str(exc)
 assert db.execute("SELECT COUNT(*) FROM sale_returns WHERE operation_id='op-expired'").fetchone()[0] == 0
-insert_return("op-expired", "item-2", 1, 500, restock=0, sale="sale-2")
+insert_return("op-expired", "item-2", 1, 500, restock=0, sale="sale-2", batch="batch-expired")
 assert db.execute("SELECT COUNT(*) FROM sale_returns WHERE operation_id='op-expired'").fetchone()[0] == 1
 assert db.execute("SELECT COUNT(*) FROM stock_movements WHERE reference_id='return-op-expired'").fetchone()[0] == 0
 
@@ -122,7 +122,7 @@ db.commit()
 try:
     db.execute("BEGIN")
     operation("op-atomic", sale="sale-3")
-    insert_return("op-atomic", "item-3", 1, 100, sale="sale-3")
+    insert_return("op-atomic", "item-3", 1, 100, sale="sale-3", batch="batch-3")
     db.commit()
     raise AssertionError("simulated ledger failure did not abort")
 except sqlite3.IntegrityError:
