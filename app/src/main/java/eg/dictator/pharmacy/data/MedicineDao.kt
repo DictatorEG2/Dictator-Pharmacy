@@ -78,6 +78,9 @@ abstract class MedicineDao {
     @Query("SELECT id, total, createdAt, remoteSaleId FROM sales WHERE remoteSaleId=:remoteSaleId LIMIT 1")
     abstract suspend fun saleByRemoteSaleId(remoteSaleId: String): Sale?
 
+    @Query("SELECT id, total, createdAt, remoteSaleId FROM sales WHERE remoteSaleId IN (:remoteSaleIds)")
+    abstract suspend fun salesByRemoteSaleIds(remoteSaleIds: List<String>): List<Sale>
+
     @Query("DELETE FROM sale_items WHERE saleId=:saleId")
     abstract suspend fun clearSaleItems(saleId: Long)
 
@@ -133,6 +136,9 @@ abstract class MedicineDao {
     abstract suspend fun debtById(id: Long): CustomerDebt?
     @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE remoteSaleId=:remoteSaleId LIMIT 1")
     abstract suspend fun debtByRemoteSaleId(remoteSaleId: String): CustomerDebt?
+
+    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE remoteSaleId IN (:remoteSaleIds)")
+    abstract suspend fun debtsByRemoteSaleIds(remoteSaleIds: List<String>): List<CustomerDebt>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun upsertRemoteDebt(debt: CustomerDebt): Long
