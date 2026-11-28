@@ -357,6 +357,30 @@ async function salesReadApi(request, env, device, url, path) {
     const rows = (result.results || []).map(row => ({...row,due_minor:Math.max(0,row.total_minor-row.paid_minor)}));
     return json({sales:rows.slice(0,20),page,pageSize:20,hasMore:rows.length>20,nextPage:rows.length>20?page+1:null});
   }
+  if (path === "/v1/sales/details" && request.method === "GET") {
+    const ids = [...new Set((url.searchParams.get("ids") || "").split(",").map(x => x.trim()).filter(Boolean))];
+    if (!ids.length || ids.length > 20 || ids.some(id => !/^[a-f0-9-]{36}$/i.test(id)))
+      return json({error:"invalid_sale_ids",maxItems:20},400);
+    const marks = ids.map(() => "?").join(",");
+    const [salesResult,itemsResult,paymentsResult] = await Promise.all([
+      env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,
+        c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor
+        FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
+        WHERE s.pharmacy_id=? AND s.id IN (${marks})`)
+        .bind(device.pharmacy_id,...ids).all(),
+      env.DB.prepare("SELECT sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
+        .bind(device.pharmacy_id,...ids).all(),
+      env.DB.prepare("SELECT sale_id,amount_minor,payment_method,notes,created_at FROM sale_payments WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
+        .bind(device.pharmacy_id,...ids).all()
+    ]);
+    const items = itemsResult.results || [], payments = paymentsResult.results || [];
+    return json({sales:(salesResult.results || []).map(sale => ({
+      ...sale,
+      due_minor:Math.max(0,sale.total_minor-sale.paid_minor),
+      items:items.filter(item => item.sale_id === sale.id),
+      payments:payments.filter(payment => payment.sale_id === sale.id)
+    }))});
+  }
   const saleMatch = path.match(/^\/v1\/sales\/([a-f0-9-]+)$/i);
   if (saleMatch && request.method === "GET") {
     const saleId = saleMatch[1];
