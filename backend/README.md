@@ -13,11 +13,11 @@ Cloudflare Worker + D1 API for independent pharmacies (multi-tenant).
 - The Android app must store device tokens in Android Keystore-backed encrypted storage.
 
 ## Required database migrations
-The existing production database has migrations `0001_initial.sql` through `0004_walk_in_sale_payments.sql` applied. Migration `0004` makes `sale_payments.customer_id` nullable for walk-in sales and has already been verified in D1. Do not rerun any of these migrations.
+The production database was last verified with migrations `0001_initial.sql` through `0004_walk_in_sale_payments.sql` applied. Migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are newer and are **not confirmed applied**. Apply `0005` first, then `0006`, only after checking the live D1 migration ledger. Never rerun migrations `0001`–`0004`.
 
 ## Deploy
 1. Confirm the D1 binding is named `DB` and points to `dictator-pharmacy`.
-2. Confirm all four existing migrations are already applied; do not rerun them.
+2. Verify the live D1 migration ledger. Migrations 0001–0004 are already applied; apply 0005 and then 0006 exactly once if absent. Do not rerun 0001–0004.
 3. Configure the `RATE_LIMIT_SALT` Worker secret.
 4. Deploy this Worker from the `backend` directory with `npx wrangler deploy`.
 
@@ -40,13 +40,15 @@ The existing production database has migrations `0001_initial.sql` through `0004
 - `POST /v1/customers` JSON: `{\"name\":\"Customer name\",\"phone\":\"optional\",\"notes\":\"optional\"}`
 - `PUT /v1/customers/{id}` (device bearer token; update a customer in the current pharmacy only)
 - `GET /v1/sales?page=1&from=...&to=...` (device bearer token; paginated sale history with paid and remaining balances)
-- `GET /v1/sales/{id}` (device bearer token; sale details, item snapshots and payment history)
+- `GET /v1/sales/{id}` (device bearer token; sale details, item snapshots, payment history and return history; includes net total, remaining balance and overpayment due)
+- `POST /v1/sales/{id}/returns` (manager bearer token only; JSON: `{"operationId":"stable-client-id","reason":"customer return","items":[{"saleItemId":"invoice-line-uuid","quantity":1,"restock":true}]}`; records up to 20 invoice lines in one idempotent D1 batch, computes the net refund after line-level discount, prevents over-returning, and returns stock to the original unexpired batch with a stock movement. Set `restock:false` for returned goods that must not re-enter sellable stock.)
 - `POST /v1/sales/{id}/payments` JSON: `{\"amountMinor\":2500,\"paymentMethod\":\"cash\",\"notes\":\"optional\"}`; atomically records a partial payment only when it does not exceed the outstanding balance.
 - `GET /v1/reports/summary?from=...&to=...` (manager bearer token only; summary totals and top ten medicines for a Unix-seconds time range)
 - `POST /v1/sales` (device bearer token; creates a sale and deducts stock FEFO in one D1 batch). JSON: `{"operationId":"client-generated-stable-id","items":[{"medicineId":"uuid","quantity":2}],"customerId":null,"paymentAmountMinor":5000,"paymentMethod":"cash"}`. `operationId` is required (16–80 URL-safe characters) and makes retries idempotent; reusing it with a different payload returns 409. Item quantities are positive integers; the server reads active medicine prices and calculates totals itself. Optional `customerId` supports walk-in sales; `paymentAmountMinor` defaults to zero and may be partial, while payment methods are `cash`, `card`, `transfer`, or `other`.
 
 ## Current limitations
 - The Worker implements pharmacy registration, device enrollment, tenant-scoped customers and medicine catalog, inventory batch receiving/listing, sale creation/history/details/payments, and date-range sales summaries. Staff devices may perform sales and customer operations; catalog writes, stock receiving, and reports require the manager role. Sale creation allocates unexpired stock by FEFO, conditionally decrements every selected batch, and writes the sale, item snapshots, stock movements, optional payment, idempotency record, and audit entry in one D1 batch. A stale stock allocation fails closed; insufficient stock returns HTTP 409. Repeated operation IDs with the same payload return the original result.
-- Backup/restore and full offline-to-cloud synchronization are not implemented yet. Android currently has onboarding and manager/staff device flows; the medicine, inventory, sales and debt screens are still local Room data and are not yet synchronized to the Worker.
+- Cash payout/disbursement tracking for an overpaid returned invoice is not yet implemented; `refundMinor` is the invoice credit value and `refundDueMinor` reports the amount owed back after payments.
+- Offline outbox/retry, encrypted backup/restore and PDF/Excel/Word exports are not implemented yet. The Android app still needs durable queued mutations and complete multi-device reconciliation.
 - Do not use real pharmacy data until those features and tenant-isolation tests are complete.
 - Before production launch, add stronger abuse protection (for example Turnstile), monitoring, retention policies, and automated tests for cross-tenant access.
