@@ -107,6 +107,12 @@ abstract class MedicineDao {
     @Query("DELETE FROM pending_sale_returns WHERE operationKey=:key")
     abstract suspend fun deletePendingSaleReturn(key: String)
 
+    @Query("SELECT id FROM sale_items WHERE remoteId=:remoteId LIMIT 1")
+    abstract suspend fun saleItemLocalIdByRemoteId(remoteId: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertRemoteSaleReturns(records: List<SaleReturn>)
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSaleReturn(record: SaleReturn)
 
