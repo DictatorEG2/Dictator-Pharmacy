@@ -1,0 +1,106 @@
+name: Medicine image dataset audit
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/medicine-image-dataset-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-open-datasets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Prepare tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          python -m pip install --disable-pip-version-check openpyxl
+
+      - name: Download and inspect openly licensed package datasets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit work
+          cat > work/inspect.py <<'PY'
+          import csv, hashlib, json, os, pathlib, subprocess, urllib.request, zipfile
+          ROOT = pathlib.Path("work")
+          OUT = pathlib.Path("audit")
+          DATASETS = [
+              ("bjy2svvmn8", "Mobile-Captured Pharmaceutical Medication Packages"),
+              ("bsmy5jjysy", "Mobile-Captured Drug Packs"),
+          ]
+          def get_json(url):
+              req = urllib.request.Request(url, headers={"User-Agent":"DictatorPharmacyImageAudit/1.0","Accept":"application/json"})
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  return json.load(response)
+          rows = []
+          summary = []
+          for dataset_id, label in DATASETS:
+              meta_url = f"https://api.data.mendeley.com/datasets/{dataset_id}"
+              meta = get_json(meta_url)
+              version = int(meta.get("version") or 1)
+              zip_meta = get_json(f"https://api.data.mendeley.com/datasets/{dataset_id}/zip?version={version}")
+              size = int(zip_meta.get("size") or 0)
+              status = str(zip_meta.get("status") or "")
+              record = {"id":dataset_id,"name":label,"version":version,"status":status,"size_bytes":size,"sha256":zip_meta.get("sha256_hash")}
+              summary.append(record)
+              if status.upper() not in ("COMPLETED","COMPLETE","AVAILABLE","READY") and not zip_meta.get("url"):
+                  raise RuntimeError(f"{dataset_id}: archive not ready: {status}")
+              if size > 6_000_000_000:
+                  raise RuntimeError(f"{dataset_id}: archive too large for this audit runner: {size}")
+              archive = ROOT / f"{dataset_id}.zip"
+              download_url = f"https://api.data.mendeley.com/datasets/{dataset_id}/zip/file_downloaded?version={version}"
+              req = urllib.request.Request(download_url, headers={"User-Agent":"DictatorPharmacyImageAudit/1.0"})
+              with urllib.request.urlopen(req, timeout=180) as response, archive.open("wb") as target:
+                  while True:
+                      chunk = response.read(1024*1024)
+                      if not chunk: break
+                      target.write(chunk)
+              actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+              expected = zip_meta.get("sha256_hash")
+              if expected and actual.lower() != str(expected).lower():
+                  raise RuntimeError(f"{dataset_id}: SHA-256 mismatch")
+              with zipfile.ZipFile(archive) as zf:
+                  names = zf.namelist()
+                  top_dirs = sorted({n.split("/")[0] for n in names if "/" in n and n.split("/")[0]})
+                  image_ext = (".jpg",".jpeg",".png",".webp",".tif",".tiff")
+                  image_counts = {}
+                  for n in names:
+                      if n.lower().endswith(image_ext):
+                          parent = pathlib.PurePosixPath(n).parent.name
+                          image_counts[parent] = image_counts.get(parent,0)+1
+                  for folder in top_dirs:
+                      count = sum(v for k,v in image_counts.items() if k == folder)
+                      if count == 0:
+                          count = image_counts.get(folder,0)
+                      rows.append({"dataset":label,"dataset_id":dataset_id,"version":version,"product_folder":folder,"image_count":count,"archive_sha256":actual,"review_status":"UNVERIFIED - inspect exact package/market before app mapping"})
+                  for n in names:
+                      base = pathlib.PurePosixPath(n).name.lower()
+                      if base.endswith((".xlsx",".csv",".txt",".md")) and zf.getinfo(n).file_size < 5_000_000:
+                          safe = ROOT / (dataset_id + "_" + pathlib.PurePosixPath(n).name)
+                          safe.write_bytes(zf.read(n))
+              archive.unlink(missing_ok=True)
+          with (OUT/"dataset_products.csv").open("w",newline="",encoding="utf-8-sig") as f:
+              writer=csv.DictWriter(f,fieldnames=list(rows[0]) if rows else ["dataset","dataset_id","version","product_folder","image_count","archive_sha256","review_status"])
+              writer.writeheader(); writer.writerows(rows)
+          (OUT/"dataset_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+          # Preserve extracted index spreadsheets/text for product-name inspection.
+          for p in ROOT.iterdir():
+              if p.is_file() and p.suffix.lower() in (".xlsx",".csv",".txt",".md"):
+                  (OUT/p.name).write_bytes(p.read_bytes())
+          print(json.dumps({"datasets":summary,"product_folders":len(rows)},ensure_ascii=False))
+          PY
+          python work/inspect.py
+
+      - name: Upload medicine image candidate index
+        uses: actions/upload-artifact@v4
+        with:
+          name: medicine-image-dataset-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
