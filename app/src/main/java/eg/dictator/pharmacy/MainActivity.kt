@@ -315,7 +315,7 @@ class PharmacyViewModel(
                 else dao.clearRemoteMedicines()
                 refreshCloudDebts()
             } catch (_: Exception) {
-                // Keep the last complete local snapshot if a page fails.
+                // Keep cached rows and remove stale entries only after every page succeeds.
             }
         }
     }
