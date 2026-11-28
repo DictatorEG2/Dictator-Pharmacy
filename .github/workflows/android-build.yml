@@ -140,6 +140,13 @@ jobs:
             "PRAGMA table_info(invitations)"
             "PRAGMA table_info(audit_log)"
             "PRAGMA table_info(pharmacies)"
+            "PRAGMA foreign_key_list(devices)"
+            "PRAGMA foreign_key_list(invitations)"
+            "PRAGMA foreign_key_list(audit_log)"
+            "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN ('devices','invitations','audit_log','pharmacies') ORDER BY type, name"
+            "SELECT COUNT(*) AS devices_count FROM devices"
+            "SELECT COUNT(*) AS invitations_count FROM invitations"
+            "SELECT COUNT(*) AS audit_log_count FROM audit_log"
           )
           for sql in "${queries[@]}"; do
             echo "::group::D1 diagnostic: $sql"
