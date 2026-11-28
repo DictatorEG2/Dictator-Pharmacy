@@ -6,10 +6,9 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest branch commit at this checkpoint: `d156d388ec65336164aaf0b67974b0517358f074`.
-- Last fully successful build before the return implementation: run `46162584473` on commit `bd4cd73efbd5a25e845238dcb22fd7704eb993c2`; Android Debug APK and backend syntax check succeeded, artifact uploaded, Worker deployment skipped.
-- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room v13 reconciliation migration still require a fresh, completed CI run. The latest branch commits after `6e2d3f4` have no associated workflow run visible yet.
-- CI now includes `backend/tests/atomic_returns.py` in addition to the Worker syntax check.
+- Latest branch commit at this checkpoint: `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`.
+- Latest completed CI run: `46165527770` on the exact branch head `0bbd4102afd4e88e46bf9979cb111be70e47b3ba` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run.
+- This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
 ## Product and UX decisions
@@ -49,7 +48,7 @@ Last updated: 2026-11-28
 ## Important incomplete work / known limitations
 - Automatic update flow has not yet been verified end-to-end with a published, permanently signed Release installed over an earlier build.
 - Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
-- The current Actions workflow builds a Debug APK on PRs. The latest completed Android build is run `46165155501` (success) on commit `6e2d3f4ab0d1a1a828c126b58d476b19701f018c`; it predates the later Room v13 and cross-device return-history reconciliation commits. Those latest Kotlin changes have not yet received a completed CI build. Backend syntax and atomic-return SQLite tests succeeded on that earlier run. The Worker deploy job only runs on pushes to `main`; it was skipped in the latest PR run.
+- The current Actions workflow builds a Debug APK on PRs. Latest completed build `46165527770` passed on current branch head `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`, including Android Debug APK, backend syntax, and atomic-return SQLite regression tests. The Worker deploy job was skipped in the PR run.
 - Cloudflare production Worker deployment and production D1 migration state are not confirmed. Production migrations 0001–0004 were previously verified as applied; migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are pending verification/application, in that order. Do not rerun migrations 0001–0004.
 - Medicine refresh still performs page-by-page synchronization and needs failure-injection tests to confirm recovery after a partial network interruption.
 - General offline outbox/retry is still incomplete. Return operation IDs are persisted, but sale creation, stock mutations, customer/debt payments and their automatic retry still depend on connectivity.
@@ -76,14 +75,13 @@ Last updated: 2026-11-28
 8. Preserve the same permanent signing identity for every upgrade of this application.
 
 ## Next work, in priority order
-1. Obtain a fresh successful CI run for the new backend return code, SQLite trigger regression tests, and Room v13 migrations; fix every failure.
-2. Complete cash payout/refund settlement; add backend failure-injection, concurrency and cross-device acceptance tests.
-3. Implement a durable general offline outbox/retry pipeline for sales, stock, customers and debt payments.
-4. Add a configurable server-enforced staff permission matrix and manager UI.
-5. Complete encrypted backup/restore and PDF/Excel/Word exports.
-6. Verify permanent signing key continuity and test a signed Release update over an installed prior version.
-7. Verify D1 migration state privately, apply 0005 then 0006 only after review and approval, then deploy the Worker and test authenticated flows.
-8. Run consolidated real-device and multi-device acceptance tests before asking the user to install a new test APK.
+1. Complete cash payout/refund settlement; add backend failure-injection, concurrency and cross-device acceptance tests.
+2. Implement a durable general offline outbox/retry pipeline for sales, stock, customers and debt payments.
+3. Add a configurable server-enforced staff permission matrix and manager UI.
+4. Complete encrypted backup/restore and PDF/Excel/Word exports.
+5. Verify permanent signing key continuity and test a signed Release update over an installed prior version.
+6. Verify D1 migration state privately, apply 0005 then 0006 only after review and approval, then deploy the Worker and test authenticated flows.
+7. Run consolidated real-device and multi-device acceptance tests before asking the user to install a new test APK.
 
 ## Safety / release gate
 - Do not merge PR #1, publish a production Release, deploy migrations, or represent the app as production-ready without explicit approval and passing the relevant tests.
