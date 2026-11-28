@@ -14,6 +14,11 @@ Scope: Static review of the Android application, update flow, and Cloudflare Wor
 - SQL values are parameter-bound; generated placeholder lists are bounded by validated IDs.
 
 ## Findings fixed in this pass
+### Redirect handling on authenticated API calls
+Authenticated Android API clients previously relied on the HTTP library's default redirect behavior. A compromised or misconfigured endpoint could potentially redirect a request carrying a bearer token.
+
+Fix: the Android API clients now reject redirects on authenticated requests. The updater handles its public GitHub asset redirects separately with a strict HTTPS host allow-list.
+
 ### Unbounded device-token input
 The authentication path previously hashed any bearer value of at least 32 characters. This accepted unnecessarily large or malformed inputs.
 
