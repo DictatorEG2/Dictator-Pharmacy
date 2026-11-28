@@ -33,9 +33,10 @@ Last updated: 2026-11-28
 - Sales detail batch endpoint `GET /v1/sales/details?ids=...` (maximum 20 IDs), scoped to the authenticated pharmacy.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
 - GitHub Releases update-check/download/install flow via FileProvider is present in `AppUpdater.kt`.
-- Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. A GitHub Actions build for the updater changes was started; the latest backend-only security edit triggered a newer run.
+- Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. A GitHub Actions build for the hardening passed; a newer build covering reconnect checks is pending.
 - Backend medicine image URLs now require HTTPS and reject embedded URL credentials.
 - Android installer handoff requests the Android unknown-app install permission when needed; Android still requires user confirmation.
+- Automatic update checks now run when a pharmacy session is active and validated internet becomes available, including after reconnecting from offline mode.
 
 ## Important incomplete work / known limitations
 - Automatic update flow has not yet been verified end-to-end with a published, permanently signed Release installed over an earlier build.
