@@ -1,5 +1,20 @@
 # Dictator Pharmacy — Project State
 
+## Current verified checkpoint — 2026-11-28 20:07 UTC
+This checkpoint supersedes conflicting status statements in older historical checkpoints below.
+
+- Repository: `DictatorEG2/Dictator-Pharmacy`; active branch: `main`. PR #1 is merged.
+- Latest workflow commit: `d3a9bca48dd596a67403361398754d96c03f0af4`. Workflow run `46184431609` completed successfully across backend checks, Debug APK build, signing validation, production D1 migration, Worker deployment, and release publication.
+- Production D1 migrations `0001_initial.sql` through `0006_atomic_sale_returns.sql` are applied. For migration 0002, the remote schema was inspected first: the three `pharmacy_id` columns, their foreign keys, required indexes, `pharmacies`, and `registration_limits` matched the migration. Only the missing migration-tracker row was reconciled. No business rows or schema objects were deleted.
+- Verified data before reconciliation: 4 devices, 1 invitation, 24 audit-log rows.
+- Cloudflare Worker `dictator-pharmacy` deployed successfully; deployed version ID: `56ad495e-69b0-4b89-813a-f9576af8b80b`.
+- Official GitHub Release `v0.3.0` is published: https://github.com/DictatorEG2/Dictator-Pharmacy/releases/tag/v0.3.0
+- Release asset: `app-release.apk`, 13,877,968 bytes, SHA-256 `7a35c9ba547fdd1fe032c81f7bde1458ed57a849fb58f10263a54fe95302199f`. GitHub release metadata exposes this digest, satisfying the updater's integrity check.
+- The permanent signing secrets/keystore passed validation; the signed APK built and passed `apksigner verify`. The Debug APK and signed APK artifacts also uploaded successfully.
+- Still outstanding: install the signed APK on a physical device, test the first update flow over an earlier build with the same signing identity, and run real-device/multi-device acceptance tests. Do not describe the app as production-ready until these pass.
+- The medicine reference dataset has no verified package photos. Never invent or misassociate medicine images.
+
+
 ## Current verified checkpoint — 2026-11-28 20:04 UTC
 This checkpoint supersedes conflicting status statements in older historical checkpoints below.
 
