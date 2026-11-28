@@ -425,6 +425,120 @@ async function salesReadApi(request, env, device, url, path) {
   return null;
 }
 
+
+async function saleReturnsApi(request, env, device, path) {
+  const prefix = "/v1/sales/";
+  const suffix = "/returns";
+  if (request.method !== "POST" || !path.startsWith(prefix) || !path.endsWith(suffix)) return null;
+  const saleId = path.slice(prefix.length, -suffix.length);
+  if (saleId.length !== 36 || !/^[a-f0-9-]+$/i.test(saleId)) return null;
+  if (device.role !== "manager") return json({ error: "manager_required_for_returns" }, 403);
+  const input = await body(request);
+  const operationId = String(input.operationId || "").trim();
+  const reason = validOptionalText(input.reason, 250);
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(operationId)) return json({ error: "valid_operation_id_required" }, 400);
+  if (!reason) return json({ error: "return_reason_required" }, 400);
+  if (!Array.isArray(input.items) || !input.items.length || input.items.length > 20)
+    return json({ error: "return_requires_1_to_20_items" }, 400);
+
+  const merged = new Map();
+  for (const item of input.items) {
+    const saleItemId = String(item && item.saleItemId || "").trim();
+    const quantity = item && item.quantity;
+    if (saleItemId.length !== 36 || !/^[a-f0-9-]+$/i.test(saleItemId) ||
+        !Number.isSafeInteger(quantity) || quantity <= 0 ||
+        (item.restock !== undefined && typeof item.restock !== "boolean"))
+      return json({ error: "invalid_return_item" }, 400);
+    const previous = merged.get(saleItemId);
+    merged.set(saleItemId, {
+      saleItemId,
+      quantity: (previous ? previous.quantity : 0) + quantity,
+      restock: item.restock !== false
+    });
+  }
+  const lines = [...merged.values()].sort((a, b) => a.saleItemId.localeCompare(b.saleItemId));
+  if (lines.some(line => !Number.isSafeInteger(line.quantity)))
+    return json({ error: "return_quantity_too_large" }, 400);
+
+  const payloadHash = await hash(JSON.stringify({ saleId, reason, items: lines }));
+  const findOperation = () => env.DB.prepare(
+    "SELECT payload_hash,result_json FROM sale_return_operations WHERE pharmacy_id=? AND operation_id=?"
+  ).bind(device.pharmacy_id, operationId).first();
+  const prior = await findOperation();
+  if (prior) {
+    if (prior.payload_hash !== payloadHash) return json({ error: "operation_id_payload_mismatch" }, 409);
+    return json({ ...JSON.parse(prior.result_json), replayed: true });
+  }
+
+  const sale = await env.DB.prepare(
+    "SELECT id FROM sales WHERE id=? AND pharmacy_id=? AND status='completed'"
+  ).bind(saleId, device.pharmacy_id).first();
+  if (!sale) return json({ error: "sale_not_found_or_not_returnable" }, 404);
+  const ids = lines.map(line => line.saleItemId);
+  const marks = ids.map(() => "?").join(",");
+  const owned = await env.DB.prepare(
+    "SELECT id FROM sale_items WHERE pharmacy_id=? AND sale_id=? AND id IN (" + marks + ")"
+  ).bind(device.pharmacy_id, saleId, ...ids).all();
+  if ((owned.results || []).length !== ids.length) return json({ error: "sale_item_not_found" }, 404);
+
+  const stamp = now();
+  const statements = [
+    env.DB.prepare("INSERT INTO sale_return_operations(pharmacy_id,operation_id,sale_id,payload_hash,result_json,created_at) VALUES(?,?,?,?, '{}',?)")
+      .bind(device.pharmacy_id, operationId, saleId, payloadHash, stamp)
+  ];
+  for (const line of lines) {
+    const sql =
+      "INSERT INTO sale_returns(id,pharmacy_id,sale_id,sale_item_id,medicine_id,batch_id,device_id,operation_id,quantity,refund_minor,restock,reason,created_at) " +
+      "SELECT ?,s.pharmacy_id,s.id,si.id,si.medicine_id,si.batch_id,?,?,?," +
+      "CASE WHEN ? >= si.quantity-COALESCE((SELECT SUM(r.quantity) FROM sale_returns r WHERE r.pharmacy_id=si.pharmacy_id AND r.sale_item_id=si.id),0) " +
+      "THEN (si.line_total_minor-si.discount_minor)-COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.pharmacy_id=si.pharmacy_id AND r.sale_item_id=si.id),0) " +
+      "ELSE ((si.line_total_minor-si.discount_minor)*?)/si.quantity END,?,?,? " +
+      "FROM sales s JOIN sale_items si ON si.sale_id=s.id AND si.pharmacy_id=s.pharmacy_id " +
+      "WHERE s.id=? AND s.pharmacy_id=? AND s.status='completed' AND si.id=?";
+    statements.push(env.DB.prepare(sql).bind(
+      crypto.randomUUID(), device.id, operationId, line.quantity,
+      line.quantity, line.quantity, line.restock ? 1 : 0, reason, stamp,
+      saleId, device.pharmacy_id, line.saleItemId
+    ));
+  }
+  const finishSql =
+    "UPDATE sale_return_operations SET result_json=json_object(" +
+    "'saleId',sale_id,'operationId',operation_id," +
+    "'returnedQuantity',(SELECT COALESCE(SUM(quantity),0) FROM sale_returns WHERE pharmacy_id=? AND operation_id=?)," +
+    "'refundMinor',(SELECT COALESCE(SUM(refund_minor),0) FROM sale_returns WHERE pharmacy_id=? AND operation_id=?)," +
+    "'returns',json(COALESCE((SELECT json_group_array(json_object('id',id,'saleItemId',sale_item_id,'quantity',quantity,'refundMinor',refund_minor,'restocked',restock)) FROM sale_returns WHERE pharmacy_id=? AND operation_id=?),'[]'))" +
+    ") WHERE pharmacy_id=? AND operation_id=?";
+  statements.push(env.DB.prepare(finishSql).bind(
+    device.pharmacy_id, operationId, device.pharmacy_id, operationId,
+    device.pharmacy_id, operationId, device.pharmacy_id, operationId
+  ));
+  statements.push(env.DB.prepare(
+    "INSERT INTO audit_log(pharmacy_id,actor_device_id,action,target_id,created_at,details_json) VALUES(?,?,'sale_return_recorded',?,?,?)"
+  ).bind(device.pharmacy_id, device.id, saleId, stamp,
+    JSON.stringify({ operationId, itemCount: lines.length, reason })));
+
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    const raced = await findOperation();
+    if (raced) {
+      if (raced.payload_hash !== payloadHash) return json({ error: "operation_id_payload_mismatch" }, 409);
+      return json({ ...JSON.parse(raced.result_json), replayed: true });
+    }
+    const message = String(error && error.message || "");
+    if (message.includes("return_quantity_exceeded") ||
+        message.includes("return_batch_not_restockable") ||
+        message.includes("return_sale_item_mismatch") ||
+        message.toLowerCase().includes("unique"))
+      return json({ error: "return_conflict_or_stock_batch_not_restockable" }, 409);
+    throw error;
+  }
+  const saved = await findOperation();
+  if (!saved || !saved.result_json || saved.result_json === "{}")
+    throw new Error("sale_return_commit_verification_failed");
+  return json(JSON.parse(saved.result_json), 201);
+}
+
 async function reportsApi(request, env, device, url, path) {
   if (path !== "/v1/reports/summary" || request.method !== "GET") return null;
   if (device.role !== "manager") return json({ error: "manager_required" }, 403);
@@ -696,6 +810,8 @@ async function handle(request, env) {
   if (reportsResponse) return reportsResponse;
   const saleResponse = await salesApi(request, env, device, path);
   if (saleResponse) return saleResponse;
+  const returnResponse = await saleReturnsApi(request, env, device, path);
+  if (returnResponse) return returnResponse;
   const medicineResponse = await medicineApi(request, env, device, url, path);
   if (medicineResponse) return medicineResponse;
   const adjustmentResponse = await adjustInventoryApi(request, env, device, path);
