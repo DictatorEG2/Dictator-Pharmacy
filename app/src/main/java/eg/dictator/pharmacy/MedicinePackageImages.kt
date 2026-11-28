@@ -47,6 +47,18 @@ internal object MedicinePackageImages {
         },
         Match(setOf("amlator", "أمليتور", "امليتور"), "Amlator 10-5 mg tbl.jpg") { name ->
             (name.contains("10") && name.contains("5")) || name.contains("١٠") && name.contains("٥")
+        },
+        Match(setOf("duphalac", "دوفالاك"), "Duphalac 200 ml.jpg") { name ->
+            name.contains("200ml") || name.contains("200 ml") || name.contains("٢٠٠")
+        },
+        Match(setOf("fucicort", "فيوسيكورت"), "Fucicort 20 g crm.jpg") { name ->
+            name.contains("20g") || name.contains("20 g") || name.contains("٢٠")
+        },
+        Match(setOf("fromilid", "فروميلد"), "Fromilid 500 mg tbl.jpg") { name ->
+            name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
+        },
+        Match(setOf("ebixa", "إيبيكسا", "ايبيكسا"), "Ebixa 20 mg tbl.jpg") { name ->
+            name.contains("20mg") || name.contains("20 mg") || name.contains("٢٠")
         }
     )
 
