@@ -21,6 +21,8 @@ authenticity, or dispensing suitability; verify the physical pack/barcode.
 | Betaserc 24 mg tablets | Betaserc 24 mg tbl.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Betaserc_24_mg_tbl.jpg |
 | Buspar | Buspar.jpg | Editor182 / Public domain | https://commons.wikimedia.org/wiki/File:Buspar.jpg |
 | Avodart 0.5 mg | Avodart.jpg | Editor182 / Public domain | https://commons.wikimedia.org/wiki/File:Avodart.jpg |
+| Ciproxine 500 mg | Ciproxine 500.JPG | Abxbay / Public domain dedication (also CC BY-SA options on Commons) | https://commons.wikimedia.org/wiki/File:Ciproxine_500.JPG |
+| Amlator 10/5 mg | Amlator 10-5 mg tbl.jpg | Tomino de WS / CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Amlator_10-5_mg_tbl.jpg |
 
 For CC BY 3.0 and CC BY-SA 4.0 works, attribution and license links are retained above.
 CC BY-SA adaptations, if any, must remain under the same or a compatible license. Public-domain
