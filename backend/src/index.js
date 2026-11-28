@@ -381,7 +381,7 @@ async function salesReadApi(request, env, device, url, path) {
         FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
         WHERE s.pharmacy_id=? AND s.id IN (${marks})`)
         .bind(device.pharmacy_id,...ids).all(),
-      env.DB.prepare("SELECT sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
+      env.DB.prepare("SELECT id,sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
         .bind(device.pharmacy_id,...ids).all(),
       env.DB.prepare("SELECT sale_id,amount_minor,payment_method,notes,created_at FROM sale_payments WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
         .bind(device.pharmacy_id,...ids).all(),
