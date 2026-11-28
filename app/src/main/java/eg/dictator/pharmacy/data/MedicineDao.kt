@@ -43,6 +43,17 @@ abstract class MedicineDao {
     @Query("SELECT id, name, category, sellingPrice, quantity, minimumQuantity, barcode, imageUri, updatedAt, remoteId FROM medicines WHERE id = :id LIMIT 1")
     abstract suspend fun medicineById(id: Long): Medicine?
 
+    @Query("""
+        SELECT stock_movements.id, stock_movements.medicineId, stock_movements.delta,
+               stock_movements.reason, stock_movements.actor, stock_movements.createdAt,
+               medicines.name AS medicineName
+        FROM stock_movements
+        INNER JOIN medicines ON medicines.id = stock_movements.medicineId
+        ORDER BY stock_movements.createdAt DESC, stock_movements.id DESC
+        LIMIT 100
+    """)
+    abstract fun observeStockMovements(): Flow<List<StockMovementWithMedicine>>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertMedicine(medicine: Medicine): Long
 
