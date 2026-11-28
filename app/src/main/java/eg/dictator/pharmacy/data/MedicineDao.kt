@@ -67,6 +67,29 @@ abstract class MedicineDao {
     @Query("UPDATE medicines SET quantity=:quantity, updatedAt=:now WHERE remoteId=:remoteId")
     abstract suspend fun setRemoteQuantity(remoteId: String, quantity: Int, now: Long): Int
 
+    @Transaction
+    open suspend fun applyRemoteStockAdjustment(
+        medicineId: Long,
+        remoteId: String,
+        quantity: Int,
+        delta: Int,
+        reason: String,
+        now: Long
+    ): Boolean {
+        require(delta != 0) { "كمية الحركة لا يمكن أن تكون صفرًا" }
+        require(quantity >= 0) { "المخزون لا يمكن أن يكون سالبًا" }
+        if (setRemoteQuantity(remoteId, quantity, now) != 1) return false
+        insertMovement(
+            StockMovement(
+                medicineId = medicineId,
+                delta = delta,
+                reason = reason,
+                createdAt = now
+            )
+        )
+        return true
+    }
+
     @Query("SELECT id, name, category, sellingPrice, quantity, minimumQuantity, barcode, imageUri, updatedAt, remoteId FROM medicines WHERE remoteId=:remoteId LIMIT 1")
     abstract suspend fun medicineByRemoteId(remoteId: String): Medicine?
 
