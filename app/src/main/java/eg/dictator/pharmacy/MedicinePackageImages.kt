@@ -50,18 +50,20 @@ internal object MedicinePackageImages {
         }
     )
 
-    fun forReference(reference: MedicineReference): String? {
-        val english = normalizeMedicineQuery(reference.commercialNameEn)
-        val arabic = normalizeMedicineQuery(reference.commercialNameAr)
-        val candidates = listOf(english, arabic).filter { it.isNotBlank() }
+    fun forReference(reference: MedicineReference): String? =
+        find(listOf(reference.commercialNameEn, reference.commercialNameAr))
+
+    fun forName(name: String): String? = find(listOf(name))
+
+    private fun find(names: List<String>): String? {
+        val candidates = names.map(::normalizeMedicineQuery).filter { it.isNotBlank() }
         if (candidates.isEmpty()) return null
-        val match = matches.firstOrNull { entry ->
+        return matches.firstOrNull { entry ->
             candidates.any { candidate ->
                 val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
                     candidate.startsWith(normalizeMedicineQuery(it) + " ") }
                 alias && entry.accepts(candidate)
             }
-        }
-        return match?.url
+        }?.url
     }
 }
