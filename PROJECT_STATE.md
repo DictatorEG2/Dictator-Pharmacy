@@ -135,3 +135,11 @@ Last updated: 2026-11-28
 - PR #1 remains open and Draft. No merge, production Worker deployment, D1 migration, signed Release, or production data change was performed.
 - Release publication is still gated on the owner's permanent signing keystore and four GitHub Actions secrets. No permanent signing identity was created or embedded.
 - Remaining acceptance gates: run CI on the latest commit; apply migration 0006 only after explicit approval and confirmed production migration state; test same-key update over an installed prior APK; real-device and multi-device concurrency/stock reconciliation tests.
+
+## Checkpoint — 2026-11-28 (safe signing validation)
+- Added a dedicated `signing-validation` job to `.github/workflows/android-build.yml`.
+- On same-repository PRs, the job validates all four Android signing secrets, decodes the keystore in the ephemeral runner, checks the configured alias/password with `keytool`, builds `assembleRelease`, verifies the APK with `apksigner`, prints its SHA-256, and uploads only the signed APK as a short-lived Actions artifact (7 days).
+- This is deliberately a validation-only path: it does not create a GitHub Release, push a tag, publish an APK publicly, or deploy Cloudflare.
+- The workflow change was committed to `feature/premium-pharmacy-refresh` as `5a0b4997d2ada0f15569494c331bb5eae4496682`. The PR update should trigger CI; the signing secrets are not considered verified until the signing-validation job reports success.
+- Worker deployment remains restricted to a push on `main`; a PR run correctly skips it. Cloudflare credentials and the production D1 migration state are not verified here, so no production Worker deployment or database migration was attempted.
+- PR #1 remains open and Draft. No production merge or release publication was performed.
