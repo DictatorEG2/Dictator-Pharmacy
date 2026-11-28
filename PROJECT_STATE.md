@@ -55,6 +55,7 @@ Last updated: 2026-11-28
 - No complete, verified coverage of all medicine package photos exists.
 
 - Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, performance, security, code-quality, and release rules.
+- Split the pharmacy UI dialogs and ViewModel into `PharmacyDialogs.kt` and `PharmacyViewModel.kt` to keep the activity file focused and reduce the original monolithic source file.
 - Added `SECURITY_REVIEW.md` with reviewed controls, fixed findings, and remaining risks.
 
 ## Required engineering standards
