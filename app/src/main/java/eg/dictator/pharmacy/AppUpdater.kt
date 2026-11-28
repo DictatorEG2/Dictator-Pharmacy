@@ -45,12 +45,21 @@ object AppUpdater {
                 val asset = assets.getJSONObject(i)
                 val fileName = asset.optString("name")
                 if (fileName.endsWith(".apk", ignoreCase = true)) {
+                    val downloadUrl = asset.getString("browser_download_url")
+                    val downloadUri = Uri.parse(downloadUrl)
+                    if (downloadUri.scheme != "https" || downloadUri.host !in setOf(
+                            "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
+                        )) {
+                        throw IllegalStateException("رابط تنزيل التحديث غير موثوق.")
+                    }
+                    val digest = asset.optString("digest").removePrefix("sha256:")
+                        .takeIf { it.matches(Regex("^[a-fA-F0-9]{64}$")) }
                     return AppRelease(
                         tag = tag,
                         name = json.optString("name", "الإصدار $tag"),
-                        apkUrl = asset.getString("browser_download_url"),
-                        apkSize = asset.optLong("size"),
-                        sha256 = asset.optString("digest").removePrefix("sha256:").takeIf { it.length == 64 }
+                        apkUrl = downloadUrl,
+                        apkSize = asset.optLong("size").coerceAtLeast(0L),
+                        sha256 = digest
                     )
                 }
             }
@@ -61,6 +70,12 @@ object AppUpdater {
     }
 
     fun downloadRelease(context: Context, release: AppRelease): File {
+        val downloadUri = Uri.parse(release.apkUrl)
+        if (downloadUri.scheme != "https" || downloadUri.host !in setOf(
+                "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
+            )) {
+            throw IllegalStateException("رابط تنزيل التحديث غير موثوق.")
+        }
         val directory = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
             ?: throw IllegalStateException("مساحة التنزيل غير متاحة.")
         if (!directory.exists()) directory.mkdirs()
@@ -92,7 +107,17 @@ object AppUpdater {
                     }
                 }
             }
-            if (apk.length() < 4L || apk.inputStream().use { it.read() } != 0x50) {
+            if (release.apkSize > 0L && apk.length() != release.apkSize) {
+                apk.delete()
+                throw IllegalStateException("حجم ملف التحديث لا يطابق بيانات الإصدار.")
+            }
+            val hasZipHeader = apk.inputStream().use { input ->
+                val header = ByteArray(4)
+                input.read(header) == 4 &&
+                    header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+                    header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+            }
+            if (!hasZipHeader) {
                 apk.delete()
                 throw IllegalStateException("الملف الذي تم تنزيله ليس حزمة APK صالحة.")
             }
