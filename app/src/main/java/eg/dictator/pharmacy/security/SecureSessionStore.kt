@@ -37,7 +37,7 @@ object SecureSessionStore {
 
     @Synchronized
     fun save(context: Context, session: Session) {
-        require(session.token.length >= 32) { "Invalid device token" }
+        require(session.token.matches(Regex("^[a-f0-9]{64}$"))) { "Invalid device token" }
         require(session.pharmacyId.isNotBlank() && session.deviceId.isNotBlank()) {
             "Invalid pharmacy session"
         }
@@ -76,6 +76,10 @@ object SecureSessionStore {
             )
             val token = cipher.doFinal(packed.copyOfRange(IV_LENGTH, packed.size))
                 .toString(Charsets.UTF_8)
+            if (!token.matches(Regex("^[a-f0-9]{64}$"))) {
+                clear(context)
+                return null
+            }
             val pharmacyId = prefs.getString(PHARMACY_ID, null) ?: return null
             val deviceId = prefs.getString(DEVICE_ID, null) ?: return null
             Session(

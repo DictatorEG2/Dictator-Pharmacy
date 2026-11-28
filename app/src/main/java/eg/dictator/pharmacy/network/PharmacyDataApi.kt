@@ -19,7 +19,7 @@ data class RemoteCustomer(
 data class RemoteSale(
     val id: String, val invoiceNumber: String?, val status: String,
     val totalMinor: Long, val paidMinor: Long, val dueMinor: Long,
-    val createdAt: Long, val customerName: String?
+    val refundedMinor: Long, val createdAt: Long, val customerName: String?
 )
 
 data class RemoteTopSelling(
@@ -32,14 +32,20 @@ data class RemoteReport(
 )
 
 data class RemoteSaleItem(
-    val medicineId: String, val medicineName: String, val quantity: Int,
+    val id: String, val medicineId: String, val medicineName: String, val quantity: Int,
     val unitPriceMinor: Long, val lineTotalMinor: Long
 )
 
 data class RemotePayment(val amountMinor: Long, val createdAt: Long)
 
+data class RemoteSaleReturn(
+    val id: String, val saleItemId: String, val quantity: Int,
+    val refundMinor: Long, val reason: String, val createdAt: Long
+)
+
 data class RemoteSaleDetails(
-    val sale: RemoteSale, val items: List<RemoteSaleItem>, val payments: List<RemotePayment>
+    val sale: RemoteSale, val items: List<RemoteSaleItem>, val payments: List<RemotePayment>,
+    val returns: List<RemoteSaleReturn> = emptyList()
 )
 
 /**
@@ -63,18 +69,6 @@ object PharmacyDataApi {
                 lowStockThreshold = row.optInt("low_stock_threshold"), quantity = row.optInt("stock_quantity")
             )
         }
-    }
-
-    fun listAllMedicines(token: String, query: String = ""): List<RemoteMedicine> {
-        val all = mutableListOf<RemoteMedicine>()
-        var page = 1
-        while (page <= 5000) {
-            val current = listMedicines(token, query, page)
-            all += current
-            if (current.size < 20) break
-            page++
-        }
-        return all
     }
 
     fun createMedicine(
@@ -111,7 +105,7 @@ object PharmacyDataApi {
     fun createSale(
         token: String, operationId: String, items: List<Pair<String, Int>>,
         customerId: String? = null, paymentAmountMinor: Long = 0,
-        paymentMethod: String = "cash"
+        paymentMethod: String = "cash", discountMinor: Long = 0
     ): JSONObject {
         val rows = JSONArray()
         items.forEach { (medicineId, quantity) ->
@@ -119,6 +113,7 @@ object PharmacyDataApi {
         }
         val body = JSONObject().put("operationId", operationId).put("items", rows)
             .put("paymentAmountMinor", paymentAmountMinor).put("paymentMethod", paymentMethod)
+            .put("discountMinor", discountMinor)
         customerId?.let { body.put("customerId", it) }
         return request("/v1/sales", "POST", token, body)
     }
@@ -144,6 +139,19 @@ object PharmacyDataApi {
             .takeIf { it.isNotBlank() } ?: throw IOException("لم يصل معرّف العميل")
     }
 
+    fun createSaleReturn(
+        token: String, saleId: String, operationId: String,
+        items: List<Triple<String, Int, Boolean>>, reason: String
+    ): JSONObject {
+        require(items.isNotEmpty() && items.size <= 20) { "يجب إرجاع 1 إلى 20 صنفًا" }
+        val rows = JSONArray()
+        items.forEach { (saleItemId, quantity, restock) ->
+            rows.put(JSONObject().put("saleItemId", saleItemId).put("quantity", quantity).put("restock", restock))
+        }
+        val body = JSONObject().put("operationId", operationId).put("items", rows).put("reason", reason)
+        return request("/v1/sales/$saleId/returns", "POST", token, body)
+    }
+
     fun addSalePayment(
         token: String, saleId: String, amountMinor: Long,
         paymentMethod: String = "cash", notes: String? = null
@@ -160,8 +168,9 @@ object PharmacyDataApi {
             val row = rows.optJSONObject(i) ?: return@mapNotNull null
             RemoteSale(
                 id = row.optString("id"), invoiceNumber = row.optString("invoice_number").takeIf { it.isNotBlank() && it != "null" },
-                status = row.optString("status"), totalMinor = row.optLong("total_minor"),
-                paidMinor = row.optLong("paid_minor"), dueMinor = row.optLong("due_minor"),
+                status = row.optString("status"), totalMinor = row.optLong("net_total_minor", row.optLong("total_minor")),
+                paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))), dueMinor = row.optLong("due_minor"),
+                refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
                 customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
             )
@@ -174,9 +183,10 @@ object PharmacyDataApi {
             id = result.optString("id"),
             invoiceNumber = result.optString("invoice_number"),
             status = result.optString("status"),
-            totalMinor = result.optLong("total_minor"),
-            paidMinor = result.optLong("paid_minor"),
+            totalMinor = result.optLong("net_total_minor", result.optLong("total_minor")),
+            paidMinor = result.optLong("paid_minor").coerceAtMost(result.optLong("net_total_minor", result.optLong("total_minor"))),
             dueMinor = result.optLong("due_minor"),
+            refundedMinor = result.optLong("refunded_minor"),
             createdAt = result.optLong("created_at"),
             customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
         )
@@ -184,6 +194,7 @@ object PharmacyDataApi {
         val items = (0 until itemRows.length()).mapNotNull { i ->
             val row = itemRows.optJSONObject(i) ?: return@mapNotNull null
             RemoteSaleItem(
+                id = row.optString("id"),
                 medicineId = row.optString("medicine_id"),
                 medicineName = row.optString("medicine_name_snapshot"),
                 quantity = row.optInt("quantity"),
@@ -199,16 +210,58 @@ object PharmacyDataApi {
         return RemoteSaleDetails(sale, items, payments)
     }
 
-    fun listAllSales(token: String): List<RemoteSale> {
-        val all = mutableListOf<RemoteSale>()
-        var page = 1
-        while (page <= 5000) {
-            val current = getSales(token, page)
-            all += current
-            if (current.size < 20) break
-            page++
+    fun getSaleDetailsBatch(token: String, saleIds: List<String>): List<RemoteSaleDetails> {
+        require(saleIds.isNotEmpty() && saleIds.size <= 20) { "يجب طلب 1 إلى 20 فاتورة في الدفعة" }
+        val ids = saleIds.distinct()
+        require(ids.size == saleIds.size) { "معرّفات الفواتير مكررة" }
+        val rows = request(
+            "/v1/sales/details?ids=${encode(ids.joinToString(","))}",
+            "GET", token, null
+        ).optJSONArray("sales") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val sale = RemoteSale(
+                id = row.optString("id"),
+                invoiceNumber = row.optString("invoice_number").takeIf { it.isNotBlank() && it != "null" },
+                status = row.optString("status"),
+                totalMinor = row.optLong("net_total_minor", row.optLong("total_minor")),
+                paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))),
+                dueMinor = row.optLong("due_minor"),
+                refundedMinor = row.optLong("refunded_minor"),
+                createdAt = row.optLong("created_at"),
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+            )
+            val itemRows = row.optJSONArray("items") ?: JSONArray()
+            val items = (0 until itemRows.length()).mapNotNull { itemIndex ->
+                val item = itemRows.optJSONObject(itemIndex) ?: return@mapNotNull null
+                RemoteSaleItem(
+                    id = item.optString("id"),
+                    medicineId = item.optString("medicine_id"),
+                    medicineName = item.optString("medicine_name_snapshot"),
+                    quantity = item.optInt("quantity"),
+                    unitPriceMinor = item.optLong("unit_price_minor"),
+                    lineTotalMinor = item.optLong("line_total_minor")
+                )
+            }
+            val paymentRows = row.optJSONArray("payments") ?: JSONArray()
+            val payments = (0 until paymentRows.length()).mapNotNull { paymentIndex ->
+                val payment = paymentRows.optJSONObject(paymentIndex) ?: return@mapNotNull null
+                RemotePayment(payment.optLong("amount_minor"), payment.optLong("created_at"))
+            }
+            val returnRows = row.optJSONArray("returns") ?: JSONArray()
+            val returns = (0 until returnRows.length()).mapNotNull { returnIndex ->
+                val record = returnRows.optJSONObject(returnIndex) ?: return@mapNotNull null
+                RemoteSaleReturn(
+                    id = record.optString("id"),
+                    saleItemId = record.optString("sale_item_id"),
+                    quantity = record.optInt("quantity"),
+                    refundMinor = record.optLong("refund_minor"),
+                    reason = record.optString("reason"),
+                    createdAt = record.optLong("created_at")
+                )
+            }
+            RemoteSaleDetails(sale, items, payments, returns)
         }
-        return all
     }
 
     fun getReport(token: String, fromUnixSeconds: Long, toUnixSeconds: Long): RemoteReport {
@@ -240,6 +293,7 @@ object PharmacyDataApi {
     private fun request(path: String, method: String, token: String, payload: JSONObject?): JSONObject {
         val connection = URL("$BASE_URL$path").openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = 15_000
             connection.readTimeout = 20_000

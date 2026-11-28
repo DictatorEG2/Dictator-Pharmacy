@@ -57,6 +57,7 @@ object ManagerApi {
     private fun request(path: String, method: String, token: String, payload: JSONObject?): JSONObject {
         val connection = (URL("$BASE_URL$path").openConnection() as HttpURLConnection)
         try {
+            connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS

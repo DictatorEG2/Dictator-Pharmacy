@@ -1,5 +1,6 @@
 package eg.dictator.pharmacy.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -40,7 +41,7 @@ data class Sale(
 @Entity(
     tableName = "sale_items",
     foreignKeys = [ForeignKey(entity = Sale::class, parentColumns = ["id"], childColumns = ["saleId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("saleId"), Index("medicineId")]
+    indices = [Index("saleId"), Index("medicineId"), Index(value = ["remoteId"], unique = true)]
 )
 data class SaleItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -49,7 +50,8 @@ data class SaleItem(
     val medicineName: String,
     val unitPrice: Double,
     val quantity: Int,
-    val lineTotal: Double
+    val lineTotal: Double,
+    val remoteId: String? = null
 )
 
 data class SaleLineRequest(val medicineId: Long, val quantity: Int)
@@ -114,4 +116,55 @@ data class CustomerDebtWithDetails(
     @androidx.room.Embedded val debt: CustomerDebt,
     @androidx.room.Relation(parentColumn = "id", entityColumn = "debtId") val items: List<DebtItem>,
     @androidx.room.Relation(parentColumn = "id", entityColumn = "debtId") val payments: List<DebtPayment>
+)
+
+
+@Entity(
+    tableName = "sale_returns",
+    foreignKeys = [ForeignKey(entity = SaleItem::class, parentColumns = ["id"], childColumns = ["saleItemId"], onDelete = ForeignKey.RESTRICT)],
+    indices = [Index("saleItemId"), Index("createdAt"), Index(value = ["remoteOperationId"], unique = true), Index(value = ["remoteReturnId"], unique = true)]
+)
+data class SaleReturn(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val saleItemId: Long,
+    val medicineId: Long,
+    val quantity: Int,
+    val refundAmount: Double,
+    val reason: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val remoteOperationId: String? = null,
+    val remoteReturnId: String? = null
+)
+
+
+@Entity(tableName = "pending_sale_returns", indices = [Index("createdAt")])
+data class PendingSaleReturn(
+    @PrimaryKey val operationKey: String,
+    val operationId: String,
+    val saleItemId: Long,
+    val quantity: Int,
+    val reason: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "medicine_reference",
+    indices = [Index("commercialNameAr"), Index("scientificName"), Index("manufacturer")]
+)
+data class MedicineReference(
+    @PrimaryKey val id: Int,
+    val commercialNameEn: String,
+    val commercialNameAr: String,
+    val scientificName: String,
+    val manufacturer: String,
+    val drugClass: String,
+    val route: String,
+    val priceEgp: Double?,
+    val barcode: String? = null,
+    @ColumnInfo(defaultValue = "''") val uses: String = ""
+)
+
+data class StockMovementWithMedicine(
+    @androidx.room.Embedded val movement: StockMovement,
+    @ColumnInfo(name = "medicineName") val medicineName: String
 )
