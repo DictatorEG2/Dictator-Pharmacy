@@ -6,9 +6,9 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Last commit included in the successful Actions run: `475889d4d8e500448f98ae9fc34b95e3f7763239`.
-- Newer branch commits after that successful run: `b78b19110eee64b051c922189370dfd2d2ab4bff` (this state file) and `8400bc81f7595420745a6530015842e814fdc785` (updater hardening). Their build status was not yet available at the last check.
-- Latest Actions run checked: `46160271925`.
+- Latest verified branch commit: `e6d48a09e24c5e80f292e1328e10ad5df308acce`.
+- Latest GitHub Actions run: `46162422352` — Android Debug APK build succeeded, artifact upload succeeded, and backend JavaScript syntax check succeeded.
+- Latest Actions run checked: `46162422352`.
   - Android `assembleDebug`: success; APK artifact uploaded.
   - Backend JavaScript syntax check: success.
   - Cloudflare Worker deployment: skipped because this run was for the PR branch, not a push to `main`.
@@ -36,7 +36,7 @@ Last updated: 2026-11-28
 - Sales/debt refresh now uses batched local lookups for existing sales, debts, and medicine rows rather than repeated single-row reads.
 - Authenticated device last-seen timestamps are throttled to one update per minute per device.
 - GitHub Releases update-check/download/install flow via FileProvider is present in `AppUpdater.kt`.
-- Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. A GitHub Actions build for the hardening passed; a newer build covering reconnect checks is pending.
+- Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. Update checks retry when validated internet returns. Authenticated API clients do not follow redirects.
 - Backend medicine image URLs now require HTTPS and reject embedded URL credentials.
 - Android installer handoff requests the Android unknown-app install permission when needed; Android still requires user confirmation.
 - Automatic update checks now run when a pharmacy session is active and validated internet becomes available, including after reconnecting from offline mode.
