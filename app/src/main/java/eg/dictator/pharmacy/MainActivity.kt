@@ -278,98 +278,94 @@ class PharmacyViewModel(
     private fun refreshCloudCatalog() {
         viewModelScope.launch {
             try {
-                val remote = withContext(Dispatchers.IO) {
-                    PharmacyDataApi.listAllMedicines(session.token)
-                }
-                val ids = remote.map { it.id }
-                remote.forEach { item ->
-                    val old = dao.medicineByRemoteId(item.id)
-                    dao.upsertRemoteMedicine(
-                        Medicine(
-                            id = old?.id ?: 0,
-                            name = item.name,
-                            category = item.category.orEmpty(),
-                            sellingPrice = item.salePriceMinor / 100.0,
-                            quantity = item.quantity,
-                            minimumQuantity = item.lowStockThreshold,
-                            barcode = item.barcode,
-                            imageUri = old?.imageUri,
-                            updatedAt = System.currentTimeMillis(),
-                            remoteId = item.id
+                val remoteIds = mutableListOf<String>()
+                var page = 1
+                var catalogueComplete = false
+                while (page <= 5000) {
+                    val remotePage = withContext(Dispatchers.IO) {
+                        PharmacyDataApi.listMedicines(session.token, page = page)
+                    }
+                    remotePage.forEach { item ->
+                        val old = dao.medicineByRemoteId(item.id)
+                        dao.upsertRemoteMedicine(
+                            Medicine(
+                                id = old?.id ?: 0,
+                                name = item.name,
+                                category = item.category.orEmpty(),
+                                sellingPrice = item.salePriceMinor / 100.0,
+                                quantity = item.quantity,
+                                minimumQuantity = item.lowStockThreshold,
+                                barcode = item.barcode,
+                                imageUri = old?.imageUri,
+                                updatedAt = System.currentTimeMillis(),
+                                remoteId = item.id
+                            )
                         )
-                    )
+                        remoteIds += item.id
+                    }
+                    if (remotePage.size < 20) {
+                        catalogueComplete = true
+                        break
+                    }
+                    page++
                 }
-                if (ids.isNotEmpty()) dao.removeMissingRemoteMedicines(ids) else dao.clearRemoteMedicines()
+
+                if (!catalogueComplete) error("اكتمل حد صفحات مزامنة المخزون قبل تنزيل كل البيانات.")
+                if (remoteIds.isNotEmpty()) dao.removeMissingRemoteMedicines(remoteIds)
+                else dao.clearRemoteMedicines()
                 refreshCloudDebts()
             } catch (_: Exception) {
-                // Keep the last locally cached catalog when temporarily offline.
+                // Keep the last complete local snapshot if a page fails.
             }
         }
-    } 
+    }
+
     private suspend fun refreshCloudDebts() {
-        val sales = withContext(Dispatchers.IO) { PharmacyDataApi.listAllSales(session.token) }
-        val selectedSales = mutableListOf<RemoteSale>()
-        val existingDebts = mutableMapOf<String, CustomerDebt?>()
-        sales.forEachIndexed { index, sale ->
-            val oldDebt = dao.debtByRemoteSaleId(sale.id)
-            if (index < 20 || sale.dueMinor > 0 || oldDebt != null) {
-                selectedSales += sale
-                existingDebts[sale.id] = oldDebt
-            }
-        }
+        var page = 1
+        var globalIndex = 0
 
-        // Fetch invoice items and payments in batches instead of one HTTP request per invoice.
-        val detailsBySaleId = selectedSales.chunked(20).flatMap { batch ->
-            withContext(Dispatchers.IO) {
-                PharmacyDataApi.getSaleDetailsBatch(session.token, batch.map { it.id })
+        while (page <= 5000) {
+            val sales = withContext(Dispatchers.IO) {
+                PharmacyDataApi.getSales(session.token, page)
             }
-        }.associateBy { it.sale.id }
+            if (sales.isEmpty()) break
 
-        selectedSales.forEach { sale ->
-            val oldDebt = existingDebts[sale.id]
-            val details = detailsBySaleId[sale.id] ?: return@forEach
-            val oldSale = dao.saleByRemoteSaleId(sale.id)
-            val localSaleId = dao.upsertRemoteSale(
-                Sale(
-                    id = oldSale?.id ?: 0,
-                    total = sale.totalMinor / 100.0,
-                    createdAt = sale.createdAt * 1000L,
-                    remoteSaleId = sale.id
-                )
-            )
-            dao.clearSaleItems(localSaleId)
-            if (details.items.isNotEmpty()) {
-                dao.insertSaleItems(details.items.map { item ->
-                    SaleItem(
-                        saleId = localSaleId,
-                        medicineId = dao.medicineByRemoteId(item.medicineId)?.id ?: 0L,
-                        medicineName = item.medicineName,
-                        unitPrice = item.unitPriceMinor / 100.0,
-                        quantity = item.quantity,
-                        lineTotal = item.lineTotalMinor / 100.0
-                    )
-                })
+            val selectedSales = mutableListOf<RemoteSale>()
+            val existingDebts = mutableMapOf<String, CustomerDebt?>()
+            sales.forEach { sale ->
+                val oldDebt = dao.debtByRemoteSaleId(sale.id)
+                if (globalIndex < 20 || sale.dueMinor > 0 || oldDebt != null) {
+                    selectedSales += sale
+                    existingDebts[sale.id] = oldDebt
+                }
+                globalIndex++
             }
 
-            if (sale.dueMinor > 0 || oldDebt != null) {
-                val debtId = dao.upsertRemoteDebt(
-                    CustomerDebt(
-                        id = oldDebt?.id ?: 0,
-                        customerName = sale.customerName ?: "عميل بدون اسم",
-                        totalAmount = sale.totalMinor / 100.0,
-                        paidAmount = sale.paidMinor / 100.0,
+            val detailsBySaleId = selectedSales.chunked(20).flatMap { batch ->
+                withContext(Dispatchers.IO) {
+                    PharmacyDataApi.getSaleDetailsBatch(session.token, batch.map { it.id })
+                }
+            }.associateBy { it.sale.id }
+
+            selectedSales.forEach { sale ->
+                val oldDebt = existingDebts[sale.id]
+                val details = detailsBySaleId[sale.id] ?: return@forEach
+                val oldSale = dao.saleByRemoteSaleId(sale.id)
+                val localSaleId = dao.upsertRemoteSale(
+                    Sale(
+                        id = oldSale?.id ?: 0,
+                        total = sale.totalMinor / 100.0,
                         createdAt = sale.createdAt * 1000L,
-                        updatedAt = System.currentTimeMillis(),
                         remoteSaleId = sale.id
                     )
                 )
-                dao.clearDebtItems(debtId)
-                dao.clearDebtPayments(debtId)
+
+                dao.clearSaleItems(localSaleId)
                 if (details.items.isNotEmpty()) {
-                    dao.insertDebtItems(details.items.map { item ->
-                        DebtItem(
-                            debtId = debtId,
-                            medicineId = dao.medicineByRemoteId(item.medicineId)?.id,
+                    dao.insertSaleItems(details.items.map { item ->
+                        SaleItem(
+                            saleId = localSaleId,
+                            medicineId = dao.medicineByRemoteId(item.medicineId)?.id ?: 0L,
                             medicineName = item.medicineName,
                             unitPrice = item.unitPriceMinor / 100.0,
                             quantity = item.quantity,
@@ -377,18 +373,50 @@ class PharmacyViewModel(
                         )
                     })
                 }
-                details.payments.forEach { payment ->
-                    dao.insertDebtPayment(
-                        DebtPayment(
-                            debtId = debtId,
-                            amount = payment.amountMinor / 100.0,
-                            note = "دفعة سحابية",
-                            createdAt = payment.createdAt * 1000L
+
+                if (sale.dueMinor > 0 || oldDebt != null) {
+                    val debtId = dao.upsertRemoteDebt(
+                        CustomerDebt(
+                            id = oldDebt?.id ?: 0,
+                            customerName = sale.customerName ?: "عميل بدون اسم",
+                            totalAmount = sale.totalMinor / 100.0,
+                            paidAmount = sale.paidMinor / 100.0,
+                            createdAt = sale.createdAt * 1000L,
+                            updatedAt = System.currentTimeMillis(),
+                            remoteSaleId = sale.id
                         )
                     )
+                    dao.clearDebtItems(debtId)
+                    dao.clearDebtPayments(debtId)
+                    if (details.items.isNotEmpty()) {
+                        dao.insertDebtItems(details.items.map { item ->
+                            DebtItem(
+                                debtId = debtId,
+                                medicineId = dao.medicineByRemoteId(item.medicineId)?.id,
+                                medicineName = item.medicineName,
+                                unitPrice = item.unitPriceMinor / 100.0,
+                                quantity = item.quantity,
+                                lineTotal = item.lineTotalMinor / 100.0
+                            )
+                        })
+                    }
+                    details.payments.forEach { payment ->
+                        dao.insertDebtPayment(
+                            DebtPayment(
+                                debtId = debtId,
+                                amount = payment.amountMinor / 100.0,
+                                note = "دفعة سحابية",
+                                createdAt = payment.createdAt * 1000L
+                            )
+                        )
+                    }
                 }
             }
+
+            if (sales.size < 20) break
+            page++
         }
+        if (page > 5000) error("اكتمل حد صفحات مزامنة المبيعات قبل الوصول لنهاية البيانات.")
     }
     val searchText = MutableStateFlow("")
     private val referencePage = MutableStateFlow(0)
