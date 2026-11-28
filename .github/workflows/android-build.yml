@@ -193,3 +193,36 @@ jobs:
           npx --yes wrangler@4 d1 migrations apply dictator-pharmacy --remote --config backend/wrangler.toml
       - name: Deploy Cloudflare Worker
         run: npx --yes wrangler@4 deploy --config backend/wrangler.toml
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [assemble, backend-check, signing-validation, worker-deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: dictator-pharmacy-signed-validation
+          path: release
+      - name: Publish initial signed release v0.3.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.3.0
+          target_commitish: main
+          name: Dictator Pharmacy v0.3.0
+          body: |
+            Initial signed Android release.
+
+            - Arabic-first pharmacy management app.
+            - Egyptian medicine reference catalogue (CC BY 4.0).
+            - GitHub Releases in-app update checker with APK SHA-256 verification.
+            - Production D1 migrations 0001–0006 applied and Cloudflare Worker deployed.
+
+            Physical-device installation, multi-device acceptance, and update-over-existing-install testing are still required.
+          files: release/app-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
