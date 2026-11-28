@@ -99,3 +99,14 @@ Last updated: 2026-11-28
 - The update client remains implemented in `AppUpdater.kt`; its end-to-end installation over an earlier permanently signed build is still unverified.
 - Latest change commit: `a47b9bd59cc4d05f6498be513c7469f76066e0b2`. CI for this commit is pending verification; do not claim this change passed until its Actions run completes.
 - Keep PR #1 open and Draft. No merge, production Worker deployment, D1 migration, or release publication was performed.
+
+
+## Checkpoint — 2026-11-28 (stock movement history)
+- Fixed local stock ledger recording for successful server-backed manual adjustments: the local quantity update and movement insert now run in one Room transaction.
+- Added a Room projection/query for the latest 100 stock movements joined to medicine names.
+- Exposed the movement stream in `PharmacyViewModel` and displayed it in the Inventory screen.
+- Initial quantities supplied when adding a medicine are now recorded as an opening-stock movement.
+- No schema migration was needed; the existing `stock_movements` table and indexes are reused.
+- CI for the latest code commit `ed242c317b372c84084ff1c35181a214a9c5d2d4` is pending as run `46169983800`; do not treat the changes as build-verified until it completes.
+- Release workflow hardening remains in place. Permanent signing secrets are not configured or verified from this work; no release was published.
+- PR #1 remains open and Draft. No merge, Worker deployment, or production D1 migration was performed.
