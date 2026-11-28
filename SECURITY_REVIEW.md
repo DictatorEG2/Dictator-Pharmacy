@@ -1,0 +1,43 @@
+# Security Review
+
+Date: 2026-11-28
+Scope: Static review of the Android application, update flow, and Cloudflare Worker source on `feature/premium-pharmacy-refresh`.
+
+## Confirmed controls observed
+- Device tokens are stored server-side as SHA-256 hashes, not plaintext.
+- Android session tokens are encrypted with an Android Keystore AES-GCM key.
+- The manifest disables Android backup for the app.
+- Authenticated database queries reviewed in this pass scope pharmacy-owned rows using the authenticated `pharmacy_id`.
+- Manager-only checks exist for medicine writes, inventory changes, device management, and reports.
+- Request JSON bodies are capped at 8 KiB; sale item count and sale-detail batch size are bounded.
+- Sale operation IDs are idempotent and bound to a payload hash.
+- SQL values are parameter-bound; generated placeholder lists are bounded by validated IDs.
+
+## Findings fixed in this pass
+### Update download redirect validation
+The updater validated the initial GitHub asset URL but followed HTTP redirects automatically. That meant the final redirect destination was not checked against the allowed GitHub asset hosts.
+
+Fix: redirects are now followed manually, with HTTPS and host allow-list validation at every hop, and a maximum of five redirects.
+
+### Update integrity was optional
+The updater previously accepted a release asset even when GitHub did not provide a SHA-256 digest.
+
+Fix: the updater now fails closed if a valid SHA-256 digest or bounded positive asset size is missing. It hashes the downloaded bytes, checks the exact size, validates the ZIP/APK header, writes to a temporary file, and only then promotes the file for installation.
+
+### Version ordering
+The old version comparator split strings into numeric pieces and could incorrectly order prereleases relative to stable releases.
+
+Fix: version comparison now validates semantic version syntax and applies prerelease ordering.
+
+## Risks still requiring work or runtime validation
+- This is a source-level review, not a full penetration test. No production attack, credential guessing, or destructive testing was performed.
+- Android's installer enforces package signing identity, but the app has not yet been tested with a real signed release installed over a prior build.
+- The permanent Android signing keystore and GitHub signing secrets are not confirmed configured.
+- The API currently has broad staff access to customer CRUD, sales reads, and payment recording. Confirm the intended staff permission matrix before tightening these permissions; the current role model is not yet a configurable fine-grained permission system.
+- Sale/refund and stock operations still need concurrency, failure-injection, and end-to-end financial reconciliation tests.
+- Production Worker deployment, secret configuration, and D1 migration state have not been verified in this review.
+- Rate limiting currently protects pharmacy creation and enrollment; broader per-device API abuse controls and monitoring remain future work.
+- No runtime test was performed against real pharmacy data. Do not use the current build for live pharmacy transactions until the outstanding tests pass.
+
+## Verification
+- GitHub Actions run `46160986401`: Android Debug APK build succeeded and artifact upload succeeded; backend JavaScript syntax check succeeded; Worker deploy was skipped for this pull-request run.
