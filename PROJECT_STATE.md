@@ -1,5 +1,17 @@
 # Dictator Pharmacy — Project State
 
+## Checkpoint — 2026-11-29 (expanded package-image sources)
+- Expanded the curated package image resolver from 14 to 17 mapped products by adding Egyptian-market pack photos for Spiromide 50/20 mg (10 tablets) and Visceralgine 5 mg/2 ml ampoules from SEDICO's manufacturer product pages, plus Toco 1000 (20 softgel capsules) from Pharma eMarket's product catalogue.
+- The new mappings require the product brand plus matching strength/pack/form text; ingredient-only matching is not allowed. Existing 14 Commons mappings remain unchanged.
+- The three added images are loaded remotely from their source hosts; no image search API or private image API was introduced. Their source pages do not state a public reuse license, so URLs are recorded transparently in `docs/MEDICINE_IMAGE_ATTRIBUTION.md`; they are not copied into the repository. Prefer licensed/manufacturer-authorized images in future additions and remove any source if its rights holder objects.
+- Latest image resolver commit: `fd45190d1dc39a9cb98069dbb96b20f78d8c906f`; attribution commit: `bc4566a3f0673e881259cd1ffbe79ec1a0f7a5dc`.
+- CI/build for these latest image additions is pending. Do not claim the new mappings are build-verified or device-tested until Actions passes and the images are checked on a phone. No new APK release was published.
+- Keep the neutral placeholder for unmatched medicines; never attach a generic or uncertain package photo to a drug.
+
+Last updated: 2026-11-29
+
+# Dictator Pharmacy — Project State
+
 ## Current verified checkpoint — 2026-11-28 20:07 UTC
 This checkpoint supersedes conflicting status statements in older historical checkpoints below.
 
