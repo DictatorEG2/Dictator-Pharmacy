@@ -6,7 +6,7 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest branch commit at this checkpoint: `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`.
+- Latest branch commit at this checkpoint: `a47b9bd59cc4d05f6498be513c7469f76066e0b2`.
 - Latest verified CI run before this change: `46167087669` on commit `26594194dc96cdd9dc68425fb4b12974fa427760` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
@@ -89,3 +89,13 @@ Last updated: 2026-11-28
 - Do not merge PR #1, publish a production Release, deploy migrations, or represent the app as production-ready without explicit approval and passing the relevant tests.
 - Do not ask the user to share secrets in chat.
 - Keep this file updated whenever implementation status, decisions, known defects, or the stopping point changes.
+
+
+## Checkpoint — 2026-11-28 (release pipeline hardening)
+- Updated `.github/workflows/publish-release.yml` on `feature/premium-pharmacy-refresh`.
+- Release workflow now uses strict shell validation, checks all four permanent signing secrets, decodes the keystore, validates the configured alias with `keytool`, and refuses to continue with an invalid keystore.
+- After `assembleRelease`, the workflow now requires a non-empty APK and runs Android `apksigner verify --verbose --print-certs` before publishing. The APK SHA-256 is printed in the job log.
+- This is pipeline hardening only. It does not configure the repository secrets, create or back up a signing key, prove continuity with any APK already installed on a device, or publish a Release.
+- The update client remains implemented in `AppUpdater.kt`; its end-to-end installation over an earlier permanently signed build is still unverified.
+- Latest change commit: `a47b9bd59cc4d05f6498be513c7469f76066e0b2`. CI for this commit is pending verification; do not claim this change passed until its Actions run completes.
+- Keep PR #1 open and Draft. No merge, production Worker deployment, D1 migration, or release publication was performed.
