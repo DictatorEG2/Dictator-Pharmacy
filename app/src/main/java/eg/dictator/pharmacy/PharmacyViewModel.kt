@@ -15,7 +15,7 @@ import eg.dictator.pharmacy.data.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
-class PharmacyViewModel(
+internal class PharmacyViewModel(
     private val dao: MedicineDao,
     private val session: SecureSessionStore.Session
 ) : ViewModel() {
