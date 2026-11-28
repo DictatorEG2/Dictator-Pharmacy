@@ -295,11 +295,26 @@ class PharmacyViewModel(
     } 
     private suspend fun refreshCloudDebts() {
         val sales = withContext(Dispatchers.IO) { PharmacyDataApi.listAllSales(session.token) }
+        val selectedSales = mutableListOf<RemoteSale>()
+        val existingDebts = mutableMapOf<String, CustomerDebt?>()
         sales.forEachIndexed { index, sale ->
             val oldDebt = dao.debtByRemoteSaleId(sale.id)
-            if (index >= 20 && sale.dueMinor <= 0 && oldDebt == null) return@forEachIndexed
-            val details = withContext(Dispatchers.IO) { PharmacyDataApi.getSaleDetails(session.token, sale.id) }
+            if (index < 20 || sale.dueMinor > 0 || oldDebt != null) {
+                selectedSales += sale
+                existingDebts[sale.id] = oldDebt
+            }
+        }
 
+        // Fetch invoice items and payments in batches instead of one HTTP request per invoice.
+        val detailsBySaleId = selectedSales.chunked(20).flatMap { batch ->
+            withContext(Dispatchers.IO) {
+                PharmacyDataApi.getSaleDetailsBatch(session.token, batch.map { it.id })
+            }
+        }.associateBy { it.sale.id }
+
+        selectedSales.forEach { sale ->
+            val oldDebt = existingDebts[sale.id]
+            val details = detailsBySaleId[sale.id] ?: return@forEach
             val oldSale = dao.saleByRemoteSaleId(sale.id)
             val localSaleId = dao.upsertRemoteSale(
                 Sale(
