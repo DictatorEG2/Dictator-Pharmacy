@@ -95,11 +95,26 @@ abstract class MedicineDao {
     @Query("SELECT COALESCE(SUM(quantity), 0) FROM sale_returns WHERE saleItemId = :saleItemId")
     abstract suspend fun returnedQuantity(saleItemId: Long): Int
 
+    @Query("SELECT id, saleItemId, medicineId, quantity, refundAmount, reason, createdAt, remoteOperationId FROM sale_returns WHERE remoteOperationId=:operationId LIMIT 1")
+    abstract suspend fun saleReturnByOperationId(operationId: String): SaleReturn?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertPendingSaleReturn(operation: PendingSaleReturn): Long
+
+    @Query("SELECT operationId, operationKey, saleItemId, quantity, reason, createdAt FROM pending_sale_returns WHERE operationKey=:key LIMIT 1")
+    abstract suspend fun pendingSaleReturn(key: String): PendingSaleReturn?
+
+    @Query("DELETE FROM pending_sale_returns WHERE operationKey=:key")
+    abstract suspend fun deletePendingSaleReturn(key: String)
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSaleReturn(record: SaleReturn)
 
     @Transaction
-    open suspend fun recordSaleReturn(saleItemId: Long, quantity: Int, reason: String, refundAmountOverride: Double? = null): Double {
+    open suspend fun recordSaleReturn(saleItemId: Long, quantity: Int, reason: String, refundAmountOverride: Double? = null, remoteOperationId: String? = null): Double {
+        if (!remoteOperationId.isNullOrBlank()) {
+            saleReturnByOperationId(remoteOperationId)?.let { return it.refundAmount }
+        }
         require(quantity > 0) { "كمية المرتجع يجب أن تكون أكبر من صفر" }
         require(reason.isNotBlank()) { "اكتب سبب المرتجع" }
         val item = saleItemById(saleItemId) ?: error("الصنف غير موجود في الفاتورة")
@@ -114,7 +129,7 @@ abstract class MedicineDao {
         require(refund.isFinite() && refund >= 0.0) { "قيمة المرتجع غير صالحة" }
         check(updateQuantity(medicine.id, quantity, now) == 1) { "تعذر إعادة الكمية للمخزون" }
         insertMovement(StockMovement(medicineId = medicine.id, delta = quantity, reason = "مرتجع فاتورة #${item.saleId}: ${reason.trim()}", createdAt = now))
-        insertSaleReturn(SaleReturn(saleItemId = item.id, medicineId = medicine.id, quantity = quantity, refundAmount = refund, reason = reason.trim(), createdAt = now))
+        insertSaleReturn(SaleReturn(saleItemId = item.id, medicineId = medicine.id, quantity = quantity, refundAmount = refund, reason = reason.trim(), createdAt = now, remoteOperationId = remoteOperationId))
         return refund
     }
 
