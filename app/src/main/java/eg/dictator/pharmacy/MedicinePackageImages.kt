@@ -41,6 +41,12 @@ internal object MedicinePackageImages {
         Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg") { name ->
             name == "avodart" || name.contains("0.5mg") || name.contains("0.5 mg") ||
                 name.contains("٠٫٥")
+        },
+        Match(setOf("ciproxine", "سيبروكسين"), "Ciproxine 500.JPG") { name ->
+            name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
+        },
+        Match(setOf("amlator", "أمليتور", "امليتور"), "Amlator 10-5 mg tbl.jpg") { name ->
+            (name.contains("10") && name.contains("5")) || name.contains("١٠") && name.contains("٥")
         }
     )
 
