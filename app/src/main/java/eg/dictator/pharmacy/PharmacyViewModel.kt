@@ -88,7 +88,7 @@ internal class PharmacyViewModel(
             val existingSales = dao.salesByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val existingDebts = dao.debtsByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val selectedSales = sales.filter { sale ->
-                val selected = globalIndex < 20 || sale.dueMinor > 0 || existingDebts[sale.id] != null
+                val selected = globalIndex < 20 || sale.dueMinor > 0 || sale.refundedMinor > 0 || existingDebts[sale.id] != null
                 globalIndex++
                 selected
             }
