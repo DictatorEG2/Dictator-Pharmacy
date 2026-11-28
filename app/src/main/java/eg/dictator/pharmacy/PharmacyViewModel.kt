@@ -372,6 +372,7 @@ internal class PharmacyViewModel(
                         )
                     )
                 }
+                refreshStockMovements()
                 done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
