@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, onAdjust: (Medicine) -> Unit) {
+internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, onAdjust: (Medicine) -> Unit) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
         items(medicines, key = { it.id }) { medicine ->
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
@@ -58,7 +58,7 @@ fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, onAdjust: (
 }
 
 @Composable
-fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier) {
+internal fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -68,7 +68,7 @@ fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun AddMedicineDialog(
+internal fun AddMedicineDialog(
     initialName: String = "",
     initialCategory: String = "",
     initialPrice: String = "",
@@ -128,7 +128,7 @@ fun AddMedicineDialog(
 }
 
 @Composable
-fun AdjustStockDialog(
+internal fun AdjustStockDialog(
     medicine: Medicine, onDismiss: () -> Unit,
     onApply: (Int, (Result<Unit>) -> Unit) -> Unit
 ) {
@@ -171,7 +171,7 @@ fun AdjustStockDialog(
 
 
 @Composable
-fun SaleDialog(
+internal fun SaleDialog(
     medicines: List<Medicine>,
     onDismiss: () -> Unit,
     onComplete: (List<SaleLineRequest>, Double, (Result<String>) -> Unit) -> Unit
@@ -259,7 +259,7 @@ fun SaleDialog(
 
 
 @Composable
-fun SalesReportDialog(
+internal fun SalesReportDialog(
     sales: List<SaleWithItems>,
     revenue: Double,
     salesCount: Int,
@@ -369,7 +369,7 @@ fun SalesReportDialog(
 }
 
 @Composable
-fun SaleReturnsDialog(
+internal fun SaleReturnsDialog(
     sales: List<SaleWithItems>,
     onReturn: (Long, Int, String, (Result<Double>) -> Unit) -> Unit,
     onDismiss: () -> Unit
@@ -413,7 +413,7 @@ fun SaleReturnsDialog(
     )
 }
 @Composable
-fun CustomerDebtsDialog(
+internal fun CustomerDebtsDialog(
     medicines: List<Medicine>, debts: List<CustomerDebtWithDetails>, paidDebts: List<CustomerDebtWithDetails>,
     onSortChanged: (Int) -> Unit,
     onCreate: (String, List<DebtLineRequest>, Double, (Result<Long>) -> Unit) -> Unit,
@@ -477,7 +477,7 @@ fun CustomerDebtsDialog(
 }
 
 @Composable
-fun AddCustomerDebtDialog(
+internal fun AddCustomerDebtDialog(
     medicines: List<Medicine>, onDismiss: () -> Unit,
     onCreate: (String, List<DebtLineRequest>, Double) -> Unit
 ) {
@@ -516,7 +516,7 @@ fun AddCustomerDebtDialog(
 }
 
 @Composable
-fun DebtPaymentDialog(customer: String, remaining: Double, onDismiss: () -> Unit, onPay: (Double) -> Unit) {
+internal fun DebtPaymentDialog(customer: String, remaining: Double, onDismiss: () -> Unit, onPay: (Double) -> Unit) {
     var amount by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("دفعة من ${customer}") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -530,7 +530,7 @@ fun DebtPaymentDialog(customer: String, remaining: Double, onDismiss: () -> Unit
 
 
 @Composable
-fun ManagerDashboardDialog(
+internal fun ManagerDashboardDialog(
     session: SecureSessionStore.Session,
     revenue: Double,
     salesCount: Int,
@@ -619,7 +619,7 @@ fun ManagerDashboardDialog(
 
 
 @Composable
-fun ManagerDevicesSection(session: SecureSessionStore.Session) {
+internal fun ManagerDevicesSection(session: SecureSessionStore.Session) {
     var devices by remember { mutableStateOf<List<PharmacyDevice>>(emptyList()) }
     var inviteCode by remember { mutableStateOf<String?>(null) }
     var approvedDeviceToken by remember { mutableStateOf<String?>(null) }
