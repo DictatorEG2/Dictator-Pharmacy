@@ -1,0 +1,58 @@
+package eg.dictator.pharmacy
+
+import eg.dictator.pharmacy.data.MedicineReference
+
+/**
+ * Curated, name-and-strength constrained package photos.
+ *
+ * Images are hosted as static Wikimedia Commons files (no search API or private image API).
+ * Do not broaden a match to an ingredient-only match: package identity matters.
+ * The attribution/license register is kept in docs/MEDICINE_IMAGE_ATTRIBUTION.md.
+ */
+internal object MedicinePackageImages {
+    private data class Match(
+        val aliases: Set<String>,
+        val file: String,
+        val accepts: (String) -> Boolean = { true }
+    ) {
+        val url: String get() = "https://commons.wikimedia.org/wiki/Special:FilePath/$file?width=512"
+    }
+
+    private val matches = listOf(
+        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG"),
+        Match(setOf("bactroban", "باكتروبان"), "Bactroban.JPG") { name ->
+            name == "bactroban" || name.contains("20mg") || name.contains("2%") ||
+                name.contains("20 mg") || name.contains("٢٪")
+        },
+        Match(setOf("betadine", "بيتادين"), "Betadine.jpg") { name ->
+            name == "betadine" || name.contains("solution") || name.contains("محلول")
+        },
+        Match(setOf("canesten", "كانستين"), "Canesten.jpg") { name ->
+            name == "canesten" || name.contains("cream") || name.contains("كريم")
+        },
+        Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg") { name ->
+            (name.contains("875") && name.contains("125")) || name.contains("1g") ||
+                name.contains("1 g") || name.contains("1000mg") || name.contains("1000 mg")
+        },
+        Match(setOf("betaserc", "بيتاسيرك"), "Betaserc 24 mg tbl.jpg") { name ->
+            name.contains("24mg") || name.contains("24 mg") || name.contains("٢٤")
+        },
+        Match(setOf("buspar", "بوسبار"), "Buspar.jpg"),
+        Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg") { name ->
+            name == "avodart" || name.contains("0.5mg") || name.contains("0.5 mg") ||
+                name.contains("٠٫٥")
+        }
+    )
+
+    fun forReference(reference: MedicineReference): String? {
+        val english = normalizeMedicineQuery(reference.commercialNameEn)
+        val arabic = normalizeMedicineQuery(reference.commercialNameAr)
+        val candidate = listOf(english, arabic).firstOrNull { it.isNotBlank() } ?: return null
+        val match = matches.firstOrNull { entry ->
+            val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
+                candidate.startsWith(normalizeMedicineQuery(it) + " ") }
+            alias && entry.accepts(candidate)
+        }
+        return match?.url
+    }
+}
