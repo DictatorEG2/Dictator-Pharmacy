@@ -67,6 +67,19 @@ insert_return("op-part-2", "item-1", 2, 1800)
 assert db.execute("SELECT SUM(refund_minor) FROM sale_returns WHERE sale_item_id='item-1'").fetchone()[0] == 2700
 assert db.execute("SELECT quantity FROM inventory_batches WHERE id='batch-1'").fetchone()[0] == 10
 
+# A return operation cannot be replayed or moved across pharmacy tenants.
+try:
+    operation("op-part-1", sale="sale-1")
+    raise AssertionError("duplicate operation key unexpectedly succeeded")
+except sqlite3.IntegrityError:
+    pass
+try:
+    insert_return("op-part-1", "item-1", 1, 900, pharmacy="pharmacy-2")
+    raise AssertionError("cross-tenant return unexpectedly succeeded")
+except sqlite3.IntegrityError:
+    pass
+assert db.execute("SELECT COUNT(*) FROM sale_returns WHERE pharmacy_id='pharmacy-2'").fetchone()[0] == 0
+
 # The database itself rejects over-returning, even if two devices race.
 operation("op-over")
 try:
