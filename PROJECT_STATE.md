@@ -8,7 +8,7 @@ Last updated: 2026-11-28
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
 - Latest branch commit at this checkpoint: `d156d388ec65336164aaf0b67974b0517358f074`.
 - Last fully successful build before the return implementation: run `46162584473` on commit `bd4cd73efbd5a25e845238dcb22fd7704eb993c2`; Android Debug APK and backend syntax check succeeded, artifact uploaded, Worker deployment skipped.
-- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room v13 reconciliation migration still require a fresh, completed CI run.
+- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room v13 reconciliation migration still require a fresh, completed CI run. The latest branch commits after `6e2d3f4` have no associated workflow run visible yet.
 - CI now includes `backend/tests/atomic_returns.py` in addition to the Worker syntax check.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
@@ -49,7 +49,7 @@ Last updated: 2026-11-28
 ## Important incomplete work / known limitations
 - Automatic update flow has not yet been verified end-to-end with a published, permanently signed Release installed over an earlier build.
 - Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
-- The current Actions workflow builds a Debug APK on PRs. The last fully confirmed Android build includes update reconnect handling and the paged-sync refactor; the newer batched DAO/token validation changes are still awaiting their Actions result. The Worker deploy job only runs on pushes to `main`; it was skipped in the latest PR run.
+- The current Actions workflow builds a Debug APK on PRs. The latest completed Android build is run `46165155501` (success) on commit `6e2d3f4ab0d1a1a828c126b58d476b19701f018c`; it predates the later Room v13 and cross-device return-history reconciliation commits. Those latest Kotlin changes have not yet received a completed CI build. Backend syntax and atomic-return SQLite tests succeeded on that earlier run. The Worker deploy job only runs on pushes to `main`; it was skipped in the latest PR run.
 - Cloudflare production Worker deployment and production D1 migration state are not confirmed. Production migrations 0001–0004 were previously verified as applied; migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are pending verification/application, in that order. Do not rerun migrations 0001–0004.
 - Medicine refresh still performs page-by-page synchronization and needs failure-injection tests to confirm recovery after a partial network interruption.
 - General offline outbox/retry is still incomplete. Return operation IDs are persisted, but sale creation, stock mutations, customer/debt payments and their automatic retry still depend on connectivity.
