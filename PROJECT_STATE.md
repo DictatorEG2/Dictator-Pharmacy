@@ -6,12 +6,10 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest verified branch commit: `e6d48a09e24c5e80f292e1328e10ad5df308acce`.
-- Latest GitHub Actions run: `46162422352` — Android Debug APK build succeeded, artifact upload succeeded, and backend JavaScript syntax check succeeded.
-- Latest Actions run checked: `46162422352`.
-  - Android `assembleDebug`: success; APK artifact uploaded.
-  - Backend JavaScript syntax check: success.
-  - Cloudflare Worker deployment: skipped because this run was for the PR branch, not a push to `main`.
+- Latest branch commit at this checkpoint: `d156d388ec65336164aaf0b67974b0517358f074`.
+- Last fully successful build before the return implementation: run `46162584473` on commit `bd4cd73efbd5a25e845238dcb22fd7704eb993c2`; Android Debug APK and backend syntax check succeeded, artifact uploaded, Worker deployment skipped.
+- Actions runs triggered during the rapid return implementation were cancelled by the workflow concurrency rule. The current return implementation and Room migrations still require a fresh, completed CI run.
+- CI now includes `backend/tests/atomic_returns.py` in addition to the Worker syntax check.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
 ## Product and UX decisions
@@ -26,11 +24,17 @@ Last updated: 2026-11-28
 - Reference prices are informational and may be outdated. The pharmacy manager sets the actual selling price and stock quantity.
 
 ## Implemented or present in the codebase
-- Medicine catalogue, local Room storage, catalogue refresh, and Room migration 8→9 for barcode/uses.
+- Medicine catalogue, local Room storage, catalogue refresh, and Room migrations through version 12 (8→9 catalogue metadata, 9→10 remote invoice-line IDs, 10→11 durable pending-return operation IDs, 11→12 local return-operation idempotency).
 - Search and 20-item catalogue pagination.
 - Add a catalogue medicine to the pharmacy's own stock, with pharmacy-specific price and quantity.
 - Cloud sync backend with pharmacy/device identity, manager/staff enrollment and approval, medicine/inventory/customer/sales APIs.
 - Sales detail batch endpoint `GET /v1/sales/details?ids=...` (maximum 20 IDs), scoped to the authenticated pharmacy.
+- Cloud sale returns: migration `0006_atomic_sale_returns.sql` adds a tenant-scoped return ledger, idempotency table, validation triggers, discount-aware refund-credit calculation, and an atomic stock-return/stock-movement trigger for the original unexpired batch.
+- `POST /v1/sales/{id}/returns` is manager-only, accepts up to 20 invoice lines, prevents cumulative over-return, rejects expired-batch restocking, and replays matching operation IDs safely.
+- Sale creation now allocates invoice discounts down to sale-item rows so later partial returns calculate the net refund credit correctly.
+- Sales history/details and reports expose net invoice totals after returns; further payments are limited by the net outstanding balance.
+- Android return flow calls the cloud return endpoint before changing local stock. Remote invoice-line IDs are retained in Room, and pending return operation IDs plus completed local return IDs survive app restarts to avoid duplicate stock/refund application.
+- Cloud refresh no longer deletes invoice lines that may have local return records.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
 - Cloud catalogue and sales refresh now consume bounded 20-record pages instead of materializing every remote record in one list. Medicine sync fetches existing local rows once per page and writes each page in a batch.
 - Sales/debt refresh now uses batched local lookups for existing sales, debts, and medicine rows rather than repeated single-row reads.
@@ -45,13 +49,14 @@ Last updated: 2026-11-28
 - Automatic update flow has not yet been verified end-to-end with a published, permanently signed Release installed over an earlier build.
 - Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
 - The current Actions workflow builds a Debug APK on PRs. The last fully confirmed Android build includes update reconnect handling and the paged-sync refactor; the newer batched DAO/token validation changes are still awaiting their Actions result. The Worker deploy job only runs on pushes to `main`; it was skipped in the latest PR run.
-- Cloudflare production Worker deployment and production D1 migration state are not confirmed. Migration `0005_sale_discounts.sql` was previously identified as not yet applied; verify before deploying code that depends on it. Do not rerun migrations 0001–0004.
+- Cloudflare production Worker deployment and production D1 migration state are not confirmed. Production migrations 0001–0004 were previously verified as applied; migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are pending verification/application, in that order. Do not rerun migrations 0001–0004.
 - Medicine refresh still performs page-by-page synchronization and needs failure-injection tests to confirm recovery after a partial network interruption.
-- Offline outbox/retry is incomplete. Medicine catalogue browsing is local, but sales, stock mutations, and debts currently depend on server connectivity.
+- General offline outbox/retry is still incomplete. Return operation IDs are persisted, but sale creation, stock mutations, customer/debt payments and their automatic retry still depend on connectivity.
 - Encrypted backup/restore is incomplete.
 - PDF, Excel, and Word export is incomplete.
-- Full refund/return settlement is not yet guaranteed atomic across stock and financial records; do not use real pharmacy transactions until reconciled and tested.
+- Cloud return recording and stock-ledger updates are now atomic and idempotent at the D1 layer, but actual cash payout/disbursement tracking for overpaid invoices, cross-device return-history reconciliation, and failure/retry tests remain incomplete. Do not use real pharmacy transactions until those paths are tested.
 - Full real-device workflow tests, multi-device sync tests, and update installation tests remain outstanding.
+- The permanent Android signing keystore/secrets are still unconfirmed. Do not switch signing identities or publish a Release.
 - No complete, verified coverage of all medicine package photos exists.
 
 - Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, security, code-quality, and release rules.
@@ -70,12 +75,14 @@ Last updated: 2026-11-28
 8. Preserve the same permanent signing identity for every upgrade of this application.
 
 ## Next work, in priority order
-1. Continue code review and test coverage for sales batch sync, inventory consistency, and return/refund settlement.
-2. Harden and test the updater (release metadata, asset URL validation, SHA-256, APK integrity, FileProvider, permission flow, and signing continuity).
-3. Complete encrypted backup/restore and verify restore safety.
-4. Complete export workflows.
-5. Verify Cloudflare secrets/configuration privately, deploy the Worker only after migration review, and test `/health` plus authenticated API flows.
-6. Run a consolidated real-device acceptance test before asking the user to install a new test APK.
+1. Obtain a fresh successful CI run for the new backend return code, SQLite trigger regression tests, and Room v12 migrations; fix every failure.
+2. Complete cash payout/refund settlement and cross-device return-history reconciliation; add failure-injection and concurrency tests.
+3. Implement a durable general offline outbox/retry pipeline for sales, stock, customers and debt payments.
+4. Add a configurable server-enforced staff permission matrix and manager UI.
+5. Complete encrypted backup/restore and PDF/Excel/Word exports.
+6. Verify permanent signing key continuity and test a signed Release update over an installed prior version.
+7. Verify D1 migration state privately, apply 0005 then 0006 only after review and approval, then deploy the Worker and test authenticated flows.
+8. Run consolidated real-device and multi-device acceptance tests before asking the user to install a new test APK.
 
 ## Safety / release gate
 - Do not merge PR #1, publish a production Release, deploy migrations, or represent the app as production-ready without explicit approval and passing the relevant tests.
