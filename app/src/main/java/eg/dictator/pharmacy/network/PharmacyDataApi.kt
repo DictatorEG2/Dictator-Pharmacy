@@ -38,8 +38,14 @@ data class RemoteSaleItem(
 
 data class RemotePayment(val amountMinor: Long, val createdAt: Long)
 
+data class RemoteSaleReturn(
+    val id: String, val saleItemId: String, val quantity: Int,
+    val refundMinor: Long, val reason: String, val createdAt: Long
+)
+
 data class RemoteSaleDetails(
-    val sale: RemoteSale, val items: List<RemoteSaleItem>, val payments: List<RemotePayment>
+    val sale: RemoteSale, val items: List<RemoteSaleItem>, val payments: List<RemotePayment>,
+    val returns: List<RemoteSaleReturn> = emptyList()
 )
 
 /**
@@ -239,7 +245,19 @@ object PharmacyDataApi {
                 val payment = paymentRows.optJSONObject(paymentIndex) ?: return@mapNotNull null
                 RemotePayment(payment.optLong("amount_minor"), payment.optLong("created_at"))
             }
-            RemoteSaleDetails(sale, items, payments)
+            val returnRows = row.optJSONArray("returns") ?: JSONArray()
+            val returns = (0 until returnRows.length()).mapNotNull { returnIndex ->
+                val record = returnRows.optJSONObject(returnIndex) ?: return@mapNotNull null
+                RemoteSaleReturn(
+                    id = record.optString("id"),
+                    saleItemId = record.optString("sale_item_id"),
+                    quantity = record.optInt("quantity"),
+                    refundMinor = record.optLong("refund_minor"),
+                    reason = record.optString("reason"),
+                    createdAt = record.optLong("created_at")
+                )
+            }
+            RemoteSaleDetails(sale, items, payments, returns)
         }
     }
 
