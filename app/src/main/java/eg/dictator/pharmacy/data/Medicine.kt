@@ -163,3 +163,8 @@ data class MedicineReference(
     val barcode: String? = null,
     @ColumnInfo(defaultValue = "''") val uses: String = ""
 )
+
+data class StockMovementWithMedicine(
+    @androidx.room.Embedded val movement: StockMovement,
+    @ColumnInfo(name = "medicineName") val medicineName: String
+)
