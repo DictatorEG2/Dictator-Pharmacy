@@ -128,7 +128,8 @@ internal class PharmacyViewModel(
                             medicineName = item.medicineName,
                             unitPrice = item.unitPriceMinor / 100.0,
                             quantity = item.quantity,
-                            lineTotal = item.lineTotalMinor / 100.0
+                            lineTotal = item.lineTotalMinor / 100.0,
+                            remoteId = item.id
                         )
                     })
                 }
@@ -359,17 +360,30 @@ internal class PharmacyViewModel(
         }
     }
 
+    private val pendingReturnOperations = mutableMapOf<String, String>()
+
     fun returnSaleItem(saleItemId: Long, quantity: Int, reason: String, done: (Result<Double>) -> Unit) {
         viewModelScope.launch {
             try {
                 require(quantity > 0) { "أدخل كمية صحيحة" }
+                require(reason.isNotBlank()) { "اكتب سبب المرتجع" }
                 val item = dao.saleItemById(saleItemId) ?: error("الصنف غير موجود في الفاتورة")
                 val alreadyReturned = dao.returnedQuantity(saleItemId)
                 require(quantity <= item.quantity - alreadyReturned) { "الكمية المتبقية للإرجاع: " + (item.quantity - alreadyReturned).coerceAtLeast(0) }
-                val medicine = dao.medicineById(item.medicineId) ?: error("الدواء غير موجود في المخزون المحلي")
-                val remoteId = medicine.remoteId ?: error("الدواء غير مرتبط بمخزون الصيدلية")
-                withContext(Dispatchers.IO) { PharmacyDataApi.adjustStock(session.token, remoteId, quantity, "مرتجع فاتورة #" + item.saleId + ": " + reason.trim()) }
-                val refund = dao.recordSaleReturn(saleItemId, quantity, reason)
+                val remoteSaleId = dao.remoteSaleIdForItem(saleItemId) ?: error("الفاتورة غير مرتبطة بالخادم")
+                val remoteItemId = item.remoteId ?: error("بند الفاتورة غير مرتبط بالخادم؛ حدّث الفواتير أولًا")
+                val key = "$remoteSaleId:$remoteItemId:$quantity:" + reason.trim()
+                val operationId = pendingReturnOperations.getOrPut(key) { java.util.UUID.randomUUID().toString() }
+                val response = withContext(Dispatchers.IO) {
+                    PharmacyDataApi.createSaleReturn(
+                        session.token, remoteSaleId, operationId,
+                        listOf(Triple(remoteItemId, quantity, true)), reason.trim()
+                    )
+                }
+                val refundMinor = response.optLong("refundMinor", -1L)
+                require(refundMinor >= 0L) { "لم تصل قيمة المرتجع المعتمدة من الخادم" }
+                val refund = dao.recordSaleReturn(saleItemId, quantity, reason, refundMinor / 100.0)
+                pendingReturnOperations.remove(key)
                 refreshCloudCatalog()
                 done(Result.success(refund))
             } catch (error: Exception) { done(Result.failure(error)) }
