@@ -29,6 +29,9 @@ The updater previously accepted a release asset even when GitHub did not provide
 
 Fix: the updater now fails closed if a valid SHA-256 digest or bounded positive asset size is missing. It hashes the downloaded bytes, checks the exact size, validates the ZIP/APK header, writes to a temporary file, and only then promotes the file for installation.
 
+### Cleartext network traffic
+The Android app now explicitly disables cleartext HTTP traffic. The API and update endpoints use HTTPS, and medicine image URLs are also restricted to HTTPS.
+
 ### Insecure medicine image URLs
 The API previously accepted plain HTTP image URLs. Those URLs could be modified in transit and expose users to untrusted image content.
 
