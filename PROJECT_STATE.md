@@ -6,7 +6,8 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest verified branch commit at this update: `475889d4d8e500448f98ae9fc34b95e3f7763239`
+- Last commit included in the successful Actions run: `475889d4d8e500448f98ae9fc34b95e3f7763239`.
+- Newer branch commits after that successful run: `b78b19110eee64b051c922189370dfd2d2ab4bff` (this state file) and `8400bc81f7595420745a6530015842e814fdc785` (updater hardening). Their build status was not yet available at the last check.
 - Latest Actions run checked: `46160271925`.
   - Android `assembleDebug`: success; APK artifact uploaded.
   - Backend JavaScript syntax check: success.
@@ -32,6 +33,7 @@ Last updated: 2026-11-28
 - Sales detail batch endpoint `GET /v1/sales/details?ids=...` (maximum 20 IDs), scoped to the authenticated pharmacy.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
 - GitHub Releases update-check/download/install flow via FileProvider is present in `AppUpdater.kt`.
+- Updater hardening validates HTTPS GitHub release asset hosts, checks the advertised asset size when available, validates the ZIP/APK header, and verifies SHA-256 when GitHub provides a digest. These latest hardening changes still require a fresh build and device-level update test.
 - Android installer handoff requests the Android unknown-app install permission when needed; Android still requires user confirmation.
 
 ## Important incomplete work / known limitations
