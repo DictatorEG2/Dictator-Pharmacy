@@ -33,7 +33,8 @@ Last updated: 2026-11-28
 - Sales detail batch endpoint `GET /v1/sales/details?ids=...` (maximum 20 IDs), scoped to the authenticated pharmacy.
 - Android batch client and `refreshCloudDebts()` batching in groups of 20 to avoid one HTTP request per sale.
 - GitHub Releases update-check/download/install flow via FileProvider is present in `AppUpdater.kt`.
-- Updater hardening validates HTTPS GitHub release asset hosts, checks the advertised asset size when available, validates the ZIP/APK header, and verifies SHA-256 when GitHub provides a digest. These latest hardening changes still require a fresh build and device-level update test.
+- Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. A GitHub Actions build for the updater changes was started; the latest backend-only security edit triggered a newer run.
+- Backend medicine image URLs now require HTTPS and reject embedded URL credentials.
 - Android installer handoff requests the Android unknown-app install permission when needed; Android still requires user confirmation.
 
 ## Important incomplete work / known limitations
@@ -47,6 +48,9 @@ Last updated: 2026-11-28
 - Full refund/return settlement is not yet guaranteed atomic across stock and financial records; do not use real pharmacy transactions until reconciled and tested.
 - Full real-device workflow tests, multi-device sync tests, and update installation tests remain outstanding.
 - No complete, verified coverage of all medicine package photos exists.
+
+- Added `DICTATOR_ENGINEERING_STANDARD.md` as the durable source for Dictator project, performance, security, code-quality, and release rules.
+- Added `SECURITY_REVIEW.md` with reviewed controls, fixed findings, and remaining risks.
 
 ## Required engineering standards
 1. Add database indexes for frequent filters, joins, and search fields.
