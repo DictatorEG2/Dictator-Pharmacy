@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import eg.dictator.pharmacy.network.PharmacyApi
 import eg.dictator.pharmacy.network.PharmacyDataApi
+import eg.dictator.pharmacy.network.RemoteSale
 import eg.dictator.pharmacy.network.ManagerApi
 import eg.dictator.pharmacy.network.PharmacyDevice
 import eg.dictator.pharmacy.security.SecureSessionStore
