@@ -47,6 +47,11 @@ The old version comparator split strings into numeric pieces and could incorrect
 
 Fix: version comparison now validates semantic version syntax and applies prerelease ordering.
 
+## Return and financial integrity
+- Added a tenant-scoped, idempotent cloud return operation. The D1 migration validates sale/item ownership and cumulative returned quantity in a trigger, computes refund credit from the line's net amount after allocated discount, and updates the original unexpired inventory batch plus stock movement in the same transaction.
+- The Android return flow now sends the cloud return before updating local stock and persists the operation ID locally so retries after app restarts replay the same cloud operation. Room also stores the remote invoice-line ID and avoids deleting returned invoice rows during refresh.
+- This is not yet full cash-refund settlement: actual cash payout recording, cross-device return-history reconciliation, and automated offline retry remain incomplete.
+
 ## Performance hardening
 - Device last-seen timestamps are now updated at most once per minute per device, avoiding a database write on every authenticated API request.
 
