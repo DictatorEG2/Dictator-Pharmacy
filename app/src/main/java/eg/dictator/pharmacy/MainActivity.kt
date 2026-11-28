@@ -1,7 +1,11 @@
 package eg.dictator.pharmacy
 
 import android.os.Bundle
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,6 +56,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import eg.dictator.pharmacy.data.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+
+private fun hasValidatedInternet(context: Context): Boolean {
+    val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = connectivity.activeNetwork ?: return false
+    val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
 
 private fun normalizeMedicineQuery(value: String): String = value.lowercase()
     .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
@@ -617,10 +629,34 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var updateBusy by remember { mutableStateOf(false) }
     var updateMessage by remember { mutableStateOf("الإصدار الحالي: " + BuildConfig.VERSION_NAME) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var hasInternet by remember(context) { mutableStateOf(hasValidatedInternet(context)) }
 
-    // Check GitHub Releases automatically whenever a pharmacy session opens.
-    // Android still requires the user to confirm installation through its package installer.
-    LaunchedEffect(session.pharmacyId) {
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val capabilities = connectivity.getNetworkCapabilities(network)
+                hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+
+            override fun onLost(network: Network) {
+                hasInternet = hasValidatedInternet(context)
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { connectivity.unregisterNetworkCallback(callback) }
+    }
+
+    LaunchedEffect(session.pharmacyId, hasInternet) {
+        if (!hasInternet) {
+            updateMessage = "سيتم فحص التحديث تلقائيًا عند عودة الاتصال بالإنترنت."
+            return@LaunchedEffect
+        }
         updateBusy = true
         try {
             val found = withContext(Dispatchers.IO) { AppUpdater.checkForUpdate() }
