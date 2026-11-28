@@ -6,7 +6,7 @@ Last updated: 2026-11-28
 - Repository: `DictatorEG2/Dictator-Pharmacy`
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest branch commit at this checkpoint: `9bc1a20916f0325f1080c6adcc50905839849715`.
+- Latest implementation commit at this checkpoint: `9bc1a20916f0325f1080c6adcc50905839849715`.
 - Latest completed CI run verified during this continuation: `46170420720` on commit `fff7868c70a7546e5aa3e70e76d86945bf667708` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. The later commit `9bc1a20916f0325f1080c6adcc50905839849715` contains a further Android-only stock reconciliation/pagination race fix and has not yet received a CI run.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
@@ -130,7 +130,7 @@ Last updated: 2026-11-28
 - Hardened the local 20-row stock movement pagination against a refresh racing an in-flight page request by generation-guarding stale page responses.
 - Sale-return flow remains idempotent: server return endpoint is called first, local transaction records the return/stock increase/movement with a stable operation ID, and cloud catalogue refresh reconciles final stock. Backend regression tests cover atomic return/ledger behavior.
 - Local stock movement screen remains explicitly device-local; there is no confirmed authenticated cloud read endpoint for a complete cross-device movement ledger. Do not describe it as a full shared ledger.
-- Latest code commit: `9bc1a20916f0325f1080c6adcc50905839849715`.
+- Latest code commit: `9bc1a20916f0325f1080c6adcc50905839849715`. The subsequent state-documentation commit is tracked separately in Git history.
 - Latest confirmed green CI: `46170420720` on prior code commit `fff7868c70a7546e5aa3e70e76d86945bf667708`; the later Android-only fix above still requires CI verification.
 - PR #1 remains open and Draft. No merge, production Worker deployment, D1 migration, signed Release, or production data change was performed.
 - Release publication is still gated on the owner's permanent signing keystore and four GitHub Actions secrets. No permanent signing identity was created or embedded.
