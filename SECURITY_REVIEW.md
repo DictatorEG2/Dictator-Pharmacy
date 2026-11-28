@@ -14,6 +14,11 @@ Scope: Static review of the Android application, update flow, and Cloudflare Wor
 - SQL values are parameter-bound; generated placeholder lists are bounded by validated IDs.
 
 ## Findings fixed in this pass
+### Unbounded device-token input
+The authentication path previously hashed any bearer value of at least 32 characters. This accepted unnecessarily large or malformed inputs.
+
+Fix: server and Android session validation now require the exact 64-character lowercase hexadecimal format used by issued device tokens.
+
 ### Update download redirect validation
 The updater validated the initial GitHub asset URL but followed HTTP redirects automatically. That meant the final redirect destination was not checked against the allowed GitHub asset hosts.
 
@@ -33,6 +38,9 @@ Fix: medicine image URLs must now use HTTPS and cannot include URL credentials.
 The old version comparator split strings into numeric pieces and could incorrectly order prereleases relative to stable releases.
 
 Fix: version comparison now validates semantic version syntax and applies prerelease ordering.
+
+## Performance hardening
+- Device last-seen timestamps are now updated at most once per minute per device, avoiding a database write on every authenticated API request.
 
 ## Risks still requiring work or runtime validation
 - This is a source-level review, not a full penetration test. No production attack, credential guessing, or destructive testing was performed.
