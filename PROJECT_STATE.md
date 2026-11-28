@@ -3,19 +3,15 @@
 Last updated: 2026-11-28
 
 ## Repository and workflow
-- Repository: `DictatorEG2/Dictator-Pharmacy`
-- Active development branch: `feature/premium-pharmacy-refresh`
-- Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
-- Latest implementation commit at this checkpoint: `34de066e407575b1dfefaaf551cb3be93a9d4338`.
-- Latest completed CI run verified during this continuation: `46170420720` on commit `fff7868c70a7546e5aa3e70e76d86945bf667708` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run. The later commit `9bc1a20916f0325f1080c6adcc50905839849715` contains a further Android-only stock reconciliation/pagination race fix and has not yet received a CI run.
-- This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
-- Permanent Android signing secrets and the keystore were successfully validated by GitHub Actions run `46176624086`; its signed Release APK was built, signature-verified, and uploaded as a 7-day artifact. No public GitHub Release exists yet (`/releases/latest` currently returns 404 because the release list is empty).
-- Current installed app baseline is version 0.2.0. Branch version has been bumped to 0.3.0 (versionCode 3) so the next signed Release can be detected as an upgrade.
-- AppUpdater now treats GitHub's 404 response for an empty Releases list as “no release available” rather than showing an HTTP 404 failure.
-- Medicine directory search now has a bounded typo-tolerant fallback: after no exact partial matches, it checks at most 250 candidates sharing the first three normalized characters and ranks close matches. This still requires a successful Android build and device acceptance test.
-- The Worker deploy workflow now checks Cloudflare secrets as required, applies pending remote D1 migrations from the configured migrations directory, then deploys the Worker. It remains restricted to pushes to `main`; pull-request runs intentionally skip production deployment.
-- User confirms `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are present. Production migration/deployment is not yet confirmed.
-- The medicine reference dataset contains no package photos. Do not invent or misassociate product photos; a licensed/verified Egyptian medicine image source or a verified per-product image mapping is still required.
+- Repository: `DictatorEG2/Dictator-Pharmacy`; active branch: `main`.
+- PR #1 was merged. Current production branch commit before diagnostics: `a63bdb3b5699b7a22a480bd2c1596941896be42c`.
+- Current diagnostic-workflow commit: `7bce1727ad7fcab206997b8b81ceb4ab7c58b020` (2026-11-28). Workflow run `46183055266` is running; it adds read-only remote D1 schema/migration diagnostics before the existing migration step.
+- Latest production deployment attempt `46180383280`, attempt 3: Android Debug build, signing validation and backend checks succeeded. Cloudflare authentication succeeded and D1 access was authorized. Production migration failed at `0002_multi_pharmacy.sql` with `duplicate column name: pharmacy_id`; Worker deployment was skipped.
+- Migration 0001 is reported successful by Wrangler; 0002 is pending but attempts to add `pharmacy_id` to `devices`, `invitations`, and `audit_log`. At least one such column already exists remotely. The precise schema and migration-tracker state must be read before any repair.
+- The diagnostic workflow queries `d1_migrations` and `PRAGMA table_info` for `devices`, `invitations`, `audit_log`, and `pharmacies`. These are read-only. Do not delete/recreate the database, drop columns/tables, fake migration records, or apply a guessed repair.
+- Cloudflare Worker `dictator-pharmacy` has not been confirmed deployed with the current code. No official GitHub Release/tag `v0.3.0` has been published.
+- Permanent Android signing secrets and the stable keystore have passed GitHub Actions validation. Preserve the exact signing identity for all future upgrades. The signed APK artifact is for private validation only until the release gates pass.
+- The medicine reference dataset contains no package photos. Do not invent or misassociate product photos; use a licensed/verified source or neutral placeholder.
 
 ## Product and UX decisions
 - Android app: Kotlin, Jetpack Compose, application ID `eg.dictator.pharmacy`.
