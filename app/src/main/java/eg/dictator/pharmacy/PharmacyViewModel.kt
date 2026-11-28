@@ -1,0 +1,427 @@
+package eg.dictator.pharmacy
+
+import android.os.Bundle
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import eg.dictator.pharmacy.network.PharmacyApi
+import eg.dictator.pharmacy.network.PharmacyDataApi
+import eg.dictator.pharmacy.network.RemoteSale
+import eg.dictator.pharmacy.network.ManagerApi
+import eg.dictator.pharmacy.network.PharmacyDevice
+import eg.dictator.pharmacy.security.SecureSessionStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import eg.dictator.pharmacy.data.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+class PharmacyViewModel(
+    private val dao: MedicineDao,
+    private val session: SecureSessionStore.Session
+) : ViewModel() {
+    init {
+        refreshCloudCatalog()
+        setReportRange(startOfDay(), startOfDay() + 24L * 60 * 60 * 1000)
+    }
+
+    private fun refreshCloudCatalog() {
+        viewModelScope.launch {
+            try {
+                val remoteIds = mutableListOf<String>()
+                var page = 1
+                var catalogueComplete = false
+                while (page <= 5000) {
+                    val remotePage = withContext(Dispatchers.IO) {
+                        PharmacyDataApi.listMedicines(session.token, page = page)
+                    }
+                    val pageIds = remotePage.map { it.id }
+                    val existingByRemoteId = if (pageIds.isEmpty()) emptyMap() else {
+                        dao.medicinesByRemoteIds(pageIds).associateBy { it.remoteId }
+                    }
+                    val syncedAt = System.currentTimeMillis()
+                    if (remotePage.isNotEmpty()) {
+                        dao.upsertRemoteMedicines(remotePage.map { item ->
+                            val old = existingByRemoteId[item.id]
+                            Medicine(
+                                id = old?.id ?: 0,
+                                name = item.name,
+                                category = item.category.orEmpty(),
+                                sellingPrice = item.salePriceMinor / 100.0,
+                                quantity = item.quantity,
+                                minimumQuantity = item.lowStockThreshold,
+                                barcode = item.barcode,
+                                imageUri = old?.imageUri,
+                                updatedAt = syncedAt,
+                                remoteId = item.id
+                            )
+                        })
+                        remoteIds += pageIds
+                    }
+                    if (remotePage.size < 20) {
+                        catalogueComplete = true
+                        break
+                    }
+                    page++
+                }
+
+                if (!catalogueComplete) error("اكتمل حد صفحات مزامنة المخزون قبل تنزيل كل البيانات.")
+                if (remoteIds.isNotEmpty()) dao.removeMissingRemoteMedicines(remoteIds)
+                else dao.clearRemoteMedicines()
+                refreshCloudDebts()
+            } catch (_: Exception) {
+                // Keep cached rows and remove stale entries only after every page succeeds.
+            }
+        }
+    }
+
+    private suspend fun refreshCloudDebts() {
+        var page = 1
+        var globalIndex = 0
+
+        while (page <= 5000) {
+            val sales = withContext(Dispatchers.IO) {
+                PharmacyDataApi.getSales(session.token, page)
+            }
+            if (sales.isEmpty()) break
+
+            val saleIds = sales.map { it.id }
+            val existingSales = dao.salesByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
+            val existingDebts = dao.debtsByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
+            val selectedSales = sales.filter { sale ->
+                val selected = globalIndex < 20 || sale.dueMinor > 0 || existingDebts[sale.id] != null
+                globalIndex++
+                selected
+            }
+
+            val detailsBySaleId = selectedSales.chunked(20).flatMap { batch ->
+                withContext(Dispatchers.IO) {
+                    PharmacyDataApi.getSaleDetailsBatch(session.token, batch.map { it.id })
+                }
+            }.associateBy { it.sale.id }
+            val remoteMedicineIds = detailsBySaleId.values
+                .flatMap { it.items }
+                .map { it.medicineId }
+                .distinct()
+            val localMedicineByRemoteId = if (remoteMedicineIds.isEmpty()) emptyMap() else {
+                dao.medicinesByRemoteIds(remoteMedicineIds).associateBy { it.remoteId }
+            }
+
+            selectedSales.forEach { sale ->
+                val oldDebt = existingDebts[sale.id]
+                val details = detailsBySaleId[sale.id] ?: return@forEach
+                val oldSale = existingSales[sale.id]
+                val localSaleId = dao.upsertRemoteSale(
+                    Sale(
+                        id = oldSale?.id ?: 0,
+                        total = sale.totalMinor / 100.0,
+                        createdAt = sale.createdAt * 1000L,
+                        remoteSaleId = sale.id
+                    )
+                )
+
+                dao.clearSaleItems(localSaleId)
+                if (details.items.isNotEmpty()) {
+                    dao.insertSaleItems(details.items.map { item ->
+                        SaleItem(
+                            saleId = localSaleId,
+                            medicineId = localMedicineByRemoteId[item.medicineId]?.id ?: 0L,
+                            medicineName = item.medicineName,
+                            unitPrice = item.unitPriceMinor / 100.0,
+                            quantity = item.quantity,
+                            lineTotal = item.lineTotalMinor / 100.0
+                        )
+                    })
+                }
+
+                if (sale.dueMinor > 0 || oldDebt != null) {
+                    val debtId = dao.upsertRemoteDebt(
+                        CustomerDebt(
+                            id = oldDebt?.id ?: 0,
+                            customerName = sale.customerName ?: "عميل بدون اسم",
+                            totalAmount = sale.totalMinor / 100.0,
+                            paidAmount = sale.paidMinor / 100.0,
+                            createdAt = sale.createdAt * 1000L,
+                            updatedAt = System.currentTimeMillis(),
+                            remoteSaleId = sale.id
+                        )
+                    )
+                    dao.clearDebtItems(debtId)
+                    dao.clearDebtPayments(debtId)
+                    if (details.items.isNotEmpty()) {
+                        dao.insertDebtItems(details.items.map { item ->
+                            DebtItem(
+                                debtId = debtId,
+                                medicineId = localMedicineByRemoteId[item.medicineId]?.id,
+                                medicineName = item.medicineName,
+                                unitPrice = item.unitPriceMinor / 100.0,
+                                quantity = item.quantity,
+                                lineTotal = item.lineTotalMinor / 100.0
+                            )
+                        })
+                    }
+                    details.payments.forEach { payment ->
+                        dao.insertDebtPayment(
+                            DebtPayment(
+                                debtId = debtId,
+                                amount = payment.amountMinor / 100.0,
+                                note = "دفعة سحابية",
+                                createdAt = payment.createdAt * 1000L
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (sales.size < 20) break
+            page++
+        }
+        if (page > 5000) error("اكتمل حد صفحات مزامنة المبيعات قبل الوصول لنهاية البيانات.")
+    }
+    val searchText = MutableStateFlow("")
+    private val referencePage = MutableStateFlow(0)
+    fun setSearchText(value: String) {
+        referencePage.value = 0
+        searchText.value = value
+    }
+    fun loadMoreReferenceMedicines() { referencePage.value += 1 }
+    val referenceMedicines = combine(searchText, referencePage) { query, page -> query to page }
+        .flatMapLatest { (query, page) ->
+            val normalized = normalizeMedicineQuery(query)
+            if (normalized.isBlank()) dao.browseMedicineReference(limit = 20, offset = page * 20)
+            else dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val referenceMedicineCount = dao.observeReferenceCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val referencePageIndex = referencePage.asStateFlow()
+    val medicines = searchText.flatMapLatest { dao.search(normalizeMedicineQuery(it)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allMedicines = dao.allMedicines().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val lowStock = dao.lowStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val outOfStock = dao.outOfStock().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val recentSales = dao.recentSales().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val debtSort = MutableStateFlow(2)
+    val activeDebts = debtSort.flatMapLatest { dao.activeDebts(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val paidDebts = dao.paidDebts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun setDebtSort(sort: Int) { debtSort.value = sort }
+    fun createDebt(name: String, lines: List<DebtLineRequest>, paid: Double, done: (Result<Long>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val remoteLines = lines.map { line ->
+                    val medicine = dao.medicineById(line.medicineId) ?: error("أحد الأصناف لم يعد موجودًا")
+                    val remoteId = medicine.remoteId ?: error("هذا الصنف غير مرتبط بمخزون الصيدلية السحابي")
+                    remoteId to line.quantity
+                }
+                val remoteSaleId = withContext(Dispatchers.IO) {
+                    val customer = PharmacyDataApi.listCustomers(session.token, name, 1)
+                        .firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+                    val customerId = customer?.id ?: PharmacyDataApi.createCustomer(session.token, name.trim(), null, null)
+                    val response = PharmacyDataApi.createSale(
+                        session.token, java.util.UUID.randomUUID().toString(), remoteLines,
+                        customerId, (paid * 100.0).toLong()
+                    )
+                    response.optString("saleId").takeIf { it.isNotBlank() }
+                        ?: error("لم يصل رقم الفاتورة من الخادم")
+                }
+                val localId = dao.createDebt(name, lines, paid)
+                dao.setDebtRemoteSaleId(localId, remoteSaleId)
+                refreshCloudCatalog()
+                done(Result.success(localId))
+            } catch (e: Exception) { done(Result.failure(e)) }
+        }
+    }
+    fun payDebt(id: Long, amount: Double, done: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val debt = dao.debtById(id) ?: error("المديونية غير موجودة")
+                debt.remoteSaleId?.let { remoteId ->
+                    withContext(Dispatchers.IO) {
+                        PharmacyDataApi.addSalePayment(session.token, remoteId, (amount * 100.0).toLong())
+                    }
+                }
+                dao.recordDebtPayment(id, amount)
+                done(Result.success(Unit))
+            } catch (e: Exception) { done(Result.failure(e)) }
+        }
+    }
+    fun settleDebt(id: Long, done: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val debt = dao.debtById(id) ?: error("المديونية غير موجودة")
+                val remaining = (debt.totalAmount - debt.paidAmount).coerceAtLeast(0.0)
+                if (remaining > 0.000001) {
+                    debt.remoteSaleId?.let { remoteId ->
+                        withContext(Dispatchers.IO) {
+                            PharmacyDataApi.addSalePayment(session.token, remoteId, (remaining * 100.0).toLong())
+                        }
+                    }
+                }
+                dao.markDebtPaid(id)
+                done(Result.success(Unit))
+            } catch (e: Exception) { done(Result.failure(e)) }
+        }
+    }
+    private val remoteReport = MutableStateFlow(
+        eg.dictator.pharmacy.network.RemoteReport(0, 0, 0, 0)
+    )
+    val reportRevenue = remoteReport.map { it.revenueMinor / 100.0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+    val reportCount = remoteReport.map { it.saleCount }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val reportTopSelling = remoteReport.map { report ->
+        report.topSelling.mapIndexed { index, item ->
+            TopSellingMedicine(index.toLong(), item.medicineName, item.soldQuantity, item.revenueMinor / 100.0)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun setReportRange(from: Long, to: Long) {
+        if (session.role != "manager") return
+        viewModelScope.launch {
+            try {
+                remoteReport.value = withContext(Dispatchers.IO) {
+                    PharmacyDataApi.getReport(session.token, from / 1000L, to / 1000L)
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    fun addMedicine(
+        name: String, category: String, price: Double, quantity: Int, imageUri: String?,
+        done: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                require(session.role == "manager") { "إضافة الأدوية للمدير فقط" }
+                val remoteId = withContext(Dispatchers.IO) {
+                    val id = PharmacyDataApi.createMedicine(
+                        session.token, name.trim(), category.trim(), null,
+                        "piece", (price * 100.0).toLong(), 3
+                    )
+                    if (quantity > 0) PharmacyDataApi.receiveStock(session.token, id, quantity)
+                    id
+                }
+                dao.upsertRemoteMedicine(
+                    Medicine(
+                        name = name.trim(), category = category.trim(),
+                        sellingPrice = price, quantity = quantity,
+                        imageUri = imageUri,
+                        remoteId = remoteId
+                    )
+                )
+                done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
+    fun adjustStock(id: Long, delta: Int, reason: String, done: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                val medicine = dao.medicineById(id) ?: error("الدواء غير موجود")
+                val remoteId = medicine.remoteId ?: error("هذا الدواء غير مرتبط بالخادم")
+                withContext(Dispatchers.IO) {
+                    PharmacyDataApi.adjustStock(session.token, remoteId, delta, reason)
+                }
+                dao.setRemoteQuantity(remoteId, medicine.quantity + delta, System.currentTimeMillis())
+                done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
+    private val pendingSaleOperations = mutableMapOf<String, String>()
+
+    fun completeSale(lines: List<SaleLineRequest>, discountPercent: Double, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val operationKey = lines.sortedBy { it.medicineId }
+                    .joinToString("|") { "${it.medicineId}:${it.quantity}" } + "|discount:" + discountPercent
+                val operationId = pendingSaleOperations.getOrPut(operationKey) {
+                    java.util.UUID.randomUUID().toString()
+                }
+                require(discountPercent.isFinite() && discountPercent >= 0.0 && discountPercent <= 100.0) { "نسبة الخصم يجب أن تكون بين 0 و100" }
+                val selected = lines.map { line ->
+                    val medicine = dao.medicineById(line.medicineId) ?: error("أحد الأصناف لم يعد موجودًا")
+                    val remoteId = medicine.remoteId ?: error("هذا الصنف محلي وغير مرتبط بمخزون الصيدلية السحابي")
+                    Triple(remoteId, line.quantity, medicine.sellingPrice)
+                }
+                val remoteLines = selected.map { it.first to it.second }
+                val subtotalMinor = selected.sumOf { (_, quantity, price) -> kotlin.math.round(price * 100.0 * quantity).toLong() }
+                val discountMinor = kotlin.math.round(subtotalMinor * discountPercent / 100.0).toLong()
+                val response = withContext(Dispatchers.IO) {
+                    PharmacyDataApi.createSale(session.token, operationId, remoteLines, discountMinor = discountMinor)
+                }
+                pendingSaleOperations.remove(operationKey)
+                refreshCloudCatalog()
+                onResult(Result.success(response.optString("invoiceNumber", response.optString("saleId"))))
+            } catch (error: Exception) { onResult(Result.failure(error)) }
+        }
+    }
+
+    fun returnSaleItem(saleItemId: Long, quantity: Int, reason: String, done: (Result<Double>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                require(quantity > 0) { "أدخل كمية صحيحة" }
+                val item = dao.saleItemById(saleItemId) ?: error("الصنف غير موجود في الفاتورة")
+                val alreadyReturned = dao.returnedQuantity(saleItemId)
+                require(quantity <= item.quantity - alreadyReturned) { "الكمية المتبقية للإرجاع: " + (item.quantity - alreadyReturned).coerceAtLeast(0) }
+                val medicine = dao.medicineById(item.medicineId) ?: error("الدواء غير موجود في المخزون المحلي")
+                val remoteId = medicine.remoteId ?: error("الدواء غير مرتبط بمخزون الصيدلية")
+                withContext(Dispatchers.IO) { PharmacyDataApi.adjustStock(session.token, remoteId, quantity, "مرتجع فاتورة #" + item.saleId + ": " + reason.trim()) }
+                val refund = dao.recordSaleReturn(saleItemId, quantity, reason)
+                refreshCloudCatalog()
+                done(Result.success(refund))
+            } catch (error: Exception) { done(Result.failure(error)) }
+        }
+    }
+    companion object {
+        fun factory(dao: MedicineDao, session: SecureSessionStore.Session) = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = PharmacyViewModel(dao, session) as T
+        }
+    }
+}
+
