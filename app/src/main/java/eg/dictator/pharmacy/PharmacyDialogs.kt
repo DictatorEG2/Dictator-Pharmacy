@@ -130,10 +130,10 @@ internal fun AddMedicineDialog(
 @Composable
 internal fun AdjustStockDialog(
     medicine: Medicine, onDismiss: () -> Unit,
-    onApply: (Int, (Result<Unit>) -> Unit) -> Unit
+    onApply: (Int, String, (Result<Unit>) -> Unit) -> Unit
 ) {
     var amount by remember { mutableStateOf("1") }
-    var adding by remember { mutableStateOf(true) }
+    var movementType by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -142,10 +142,19 @@ internal fun AdjustStockDialog(
         title = { Text("تعديل مخزون " + medicine.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !saving, onClick = { adding = true }) { Text("إضافة") }
-                    OutlinedButton(enabled = !saving, onClick = { adding = false }) { Text("خصم") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("إضافة", "خصم", "مرتجع").forEachIndexed { index, label ->
+                        FilterChip(selected = movementType == index, onClick = { movementType = index }, enabled = !saving, label = { Text(label) })
+                    }
                 }
+                Text(
+                    when (movementType) {
+                        1 -> "سيتم خصم الكمية من الدفعات المتاحة."
+                        2 -> "سيتم تسجيل الكمية كمرتجع وإضافتها للمخزون."
+                        else -> "سيتم تسجيل الكمية كإضافة يدوية للمخزون."
+                    },
+                    color = Muted, style = MaterialTheme.typography.bodySmall
+                )
                 OutlinedTextField(amount, { amount = it.filter(Char::isDigit); error = null }, label = { Text("الكمية") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !saving)
                 Text("المخزون الحالي: " + medicine.quantity)
                 error?.let { Text(it, color = Color(0xFFFF8888)) }
@@ -154,11 +163,17 @@ internal fun AdjustStockDialog(
         confirmButton = {
             TextButton(enabled = !saving, onClick = {
                 val value = amount.toIntOrNull()
-                if (value == null || value <= 0 || (!adding && value > medicine.quantity)) {
+                if (value == null || value <= 0 || (movementType == 1 && value > medicine.quantity)) {
                     error = "راجع الكمية المطلوبة"
                 } else {
                     saving = true
-                    onApply(if (adding) value else -value) { result ->
+                    val delta = if (movementType == 1) -value else value
+                    val reason = when (movementType) {
+                        1 -> "خصم مخزون يدوي"
+                        2 -> "مرتجع مخزون يدوي"
+                        else -> "إضافة مخزون يدوية"
+                    }
+                    onApply(delta, reason) { result ->
                         saving = false
                         result.onFailure { error = it.message ?: "تعذر تعديل المخزون" }
                     }

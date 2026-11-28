@@ -7,7 +7,7 @@ Last updated: 2026-11-28
 - Active development branch: `feature/premium-pharmacy-refresh`
 - Pull request: #1 (open, Draft). Do not merge or publish a final release without explicit approval and completed validation.
 - Latest branch commit at this checkpoint: `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`.
-- Latest completed CI run: `46165527770` on the exact branch head `0bbd4102afd4e88e46bf9979cb111be70e47b3ba` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run.
+- Latest verified CI run before this change: `46167087669` on commit `26594194dc96cdd9dc68425fb4b12974fa427760` (2026-11-28). Android Debug APK build and upload succeeded; backend JavaScript syntax check and `backend/tests/atomic_returns.py` succeeded. Worker deployment was skipped because this is a pull-request run.
 - This confirms compile-time and current backend regression checks for the Room v13 and return reconciliation code. It does not replace real-device, live-D1, concurrency, or multi-device acceptance testing.
 - No production Worker deployment or production database migration is confirmed by this state file.
 
@@ -43,10 +43,12 @@ Last updated: 2026-11-28
 - Updater hardening validates each HTTPS GitHub release asset redirect, requires a bounded asset size and SHA-256 digest, verifies the downloaded bytes and ZIP/APK header, writes to a temporary file before promotion, and uses semantic-version ordering. Update checks retry when validated internet returns. Authenticated API clients do not follow redirects.
 - Backend medicine image URLs now require HTTPS and reject embedded URL credentials.
 - Android installer handoff requests the Android unknown-app install permission when needed; Android still requires user confirmation.
+- Pending verified APK path is retained in app-private preferences when Android asks for install permission; on returning to the app after granting permission, the installer opens automatically. The path is constrained to the app-private Downloads directory and cleared when installer hand-off succeeds.
+- Manual stock adjustment now has explicit Add, Deduct, and Return modes. A manual return is recorded as a positive stock adjustment with a distinct movement reason and does not require a customer or sale invoice.
 - Automatic update checks now run when a pharmacy session is active and validated internet becomes available, including after reconnecting from offline mode.
 
 ## Important incomplete work / known limitations
-- Automatic update flow has not yet been verified end-to-end with a published, permanently signed Release installed over an earlier build.
+- Automatic update flow still requires end-to-end verification with a published, permanently signed Release installed over an earlier build. The permission-return hand-off and automatic check-on-connect logic are implemented, but permanent signing secrets are not confirmed configured.
 - Permanent signing keystore/secrets are not confirmed configured. Do not publish a Release until the stable signing key is safely established and backed up.
 - The current Actions workflow builds a Debug APK on PRs. Latest completed build `46165527770` passed on current branch head `0bbd4102afd4e88e46bf9979cb111be70e47b3ba`, including Android Debug APK, backend syntax, and atomic-return SQLite regression tests. The Worker deploy job was skipped in the PR run.
 - Cloudflare production Worker deployment and production D1 migration state are not confirmed. Production migrations 0001–0004 were previously verified as applied; migrations `0005_sale_discounts.sql` and `0006_atomic_sale_returns.sql` are pending verification/application, in that order. Do not rerun migrations 0001–0004.
@@ -55,7 +57,7 @@ Last updated: 2026-11-28
 - Encrypted backup/restore is incomplete.
 - PDF, Excel, and Word export is incomplete.
 - Cloud return recording and stock-ledger updates are now atomic and idempotent at the D1 layer, but actual cash payout/disbursement tracking for overpaid invoices, cross-device return-history reconciliation, and failure/retry tests remain incomplete. Do not use real pharmacy transactions until those paths are tested.
-- Full real-device workflow tests, multi-device sync tests, and update installation tests remain outstanding.
+- Full real-device workflow tests, multi-device sync tests, and signed update installation tests remain outstanding. Manual stock return currently adds stock as a new adjustment batch; it does not model supplier credit or invoice-based cash refunds.
 - The permanent Android signing keystore/secrets are still unconfirmed. Do not switch signing identities or publish a Release.
 - No complete, verified coverage of all medicine package photos exists.
 

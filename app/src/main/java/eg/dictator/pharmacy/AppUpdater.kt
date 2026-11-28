@@ -22,6 +22,8 @@ data class AppRelease(
 )
 
 object AppUpdater {
+    private const val UPDATE_PREFERENCES = "dictator_pharmacy_updates"
+    private const val PENDING_APK_PATH = "pending_apk_path"
     private const val LATEST_RELEASE =
         "https://api.github.com/repos/DictatorEG2/Dictator-Pharmacy/releases/latest"
     private const val MAX_APK_BYTES = 200L * 1024L * 1024L
@@ -149,6 +151,8 @@ object AppUpdater {
 
             if (apk.exists() && !apk.delete()) throw IOException("تعذر استبدال ملف التحديث القديم.")
             if (!partial.renameTo(apk)) throw IOException("تعذر حفظ ملف التحديث بعد التحقق.")
+            context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putString(PENDING_APK_PATH, apk.absolutePath).apply()
             return apk
         } catch (error: Exception) {
             partial.delete()
@@ -165,6 +169,8 @@ object AppUpdater {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
+            context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putString(PENDING_APK_PATH, apk.absolutePath).apply()
             val settings = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
@@ -182,8 +188,30 @@ object AppUpdater {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+            .edit().remove(PENDING_APK_PATH).apply()
         context.startActivity(install)
         return true
+    }
+
+    fun installPendingIfPermitted(context: Context): Boolean {
+        val preferences = context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE)
+        val path = preferences.getString(PENDING_APK_PATH, null) ?: return false
+        return try {
+            val downloadDirectory = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                ?.canonicalFile ?: return false
+            val apk = File(path).canonicalFile
+            if (apk.parentFile != downloadDirectory || !apk.isFile || apk.length() == 0L) {
+                preferences.edit().remove(PENDING_APK_PATH).apply()
+                return false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+            ) return false
+            installOrRequestPermission(context, apk)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun validateReleaseUrl(value: String) {

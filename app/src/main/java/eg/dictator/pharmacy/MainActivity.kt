@@ -71,6 +71,11 @@ internal val Muted = Color(0xFF687780)
 internal val Champagne = Color(0xFFC5A46D)
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        AppUpdater.installPendingIfPermitted(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -584,8 +589,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         AdjustStockDialog(
             medicine = medicine,
             onDismiss = { selected = null },
-            onApply = { delta, done ->
-                vm.adjustStock(medicine.id, delta, "تعديل كمية يدوي") { result ->
+            onApply = { delta, reason, done ->
+                vm.adjustStock(medicine.id, delta, reason) { result ->
                     result.onSuccess { selected = null }
                     done(result)
                 }
