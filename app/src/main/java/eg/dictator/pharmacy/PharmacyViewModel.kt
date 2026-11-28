@@ -15,6 +15,52 @@ import eg.dictator.pharmacy.data.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+
+private fun fuzzyMedicineMatches(query: String, candidates: List<MedicineReference>): List<MedicineReference> {
+    val maxDistance = maxOf(1, query.length / 3)
+    fun distance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.length + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1, previous[j] + cost)
+            }
+            previous = current
+        }
+        return previous[b.length]
+    }
+    fun bestWindowDistance(target: String): Int {
+        if (target.isBlank()) return Int.MAX_VALUE
+        val minLength = (query.length - maxDistance).coerceAtLeast(1)
+        val maxLength = (query.length + maxDistance).coerceAtMost(target.length)
+        if (maxLength < minLength) return Int.MAX_VALUE
+        var best = Int.MAX_VALUE
+        for (length in minLength..maxLength) {
+            for (start in 0..(target.length - length)) {
+                best = minOf(best, distance(query, target.substring(start, start + length)))
+                if (best == 0) return 0
+            }
+        }
+        return best
+    }
+    return candidates.map { medicine ->
+        val score = listOf(medicine.commercialNameAr, medicine.commercialNameEn,
+            medicine.scientificName, medicine.manufacturer, medicine.uses)
+            .map { bestWindowDistance(normalizeMedicineQuery(it)) }.minOrNull() ?: Int.MAX_VALUE
+        medicine to score
+    }.asSequence()
+        .filter { it.second <= maxDistance }
+        .sortedWith(compareBy<Pair<MedicineReference, Int>> { it.second }.thenBy { it.first.commercialNameAr })
+        .take(20)
+        .map { it.first }
+        .toList()
+}
+
 internal class PharmacyViewModel(
     private val dao: MedicineDao,
     private val session: SecureSessionStore.Session
@@ -209,8 +255,19 @@ internal class PharmacyViewModel(
     val referenceMedicines = combine(searchText, referencePage) { query, page -> query to page }
         .flatMapLatest { (query, page) ->
             val normalized = normalizeMedicineQuery(query)
-            if (normalized.isBlank()) dao.browseMedicineReference(limit = 20, offset = page * 20)
-            else dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
+            if (normalized.isBlank()) {
+                dao.browseMedicineReference(limit = 20, offset = page * 20)
+            } else {
+                dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
+                    .flatMapLatest { exact ->
+                        if (exact.isNotEmpty() || page > 0 || normalized.length < 3) {
+                            flowOf(exact)
+                        } else {
+                            dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250)
+                                .map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
+                        }
+                    }
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val referenceMedicineCount = dao.observeReferenceCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
