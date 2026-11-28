@@ -65,18 +65,6 @@ object PharmacyDataApi {
         }
     }
 
-    fun listAllMedicines(token: String, query: String = ""): List<RemoteMedicine> {
-        val all = mutableListOf<RemoteMedicine>()
-        var page = 1
-        while (page <= 5000) {
-            val current = listMedicines(token, query, page)
-            all += current
-            if (current.size < 20) break
-            page++
-        }
-        return all
-    }
-
     fun createMedicine(
         token: String, name: String, category: String?, barcode: String?,
         unit: String, salePriceMinor: Long, lowStockThreshold: Int
@@ -238,18 +226,6 @@ object PharmacyDataApi {
             }
             RemoteSaleDetails(sale, items, payments)
         }
-    }
-
-    fun listAllSales(token: String): List<RemoteSale> {
-        val all = mutableListOf<RemoteSale>()
-        var page = 1
-        while (page <= 5000) {
-            val current = getSales(token, page)
-            all += current
-            if (current.size < 20) break
-            page++
-        }
-        return all
     }
 
     fun getReport(token: String, fromUnixSeconds: Long, toUnixSeconds: Long): RemoteReport {
