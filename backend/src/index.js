@@ -356,11 +356,17 @@ async function salesReadApi(request, env, device, url, path) {
     if (to !== null) { where.push("s.created_at<?"); values.push(to); }
     const result = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,
       s.customer_id,c.name AS customer_name,
-      COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor
+      COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
+      COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
       WHERE ${where.join(" AND ")} ORDER BY s.created_at DESC,s.id DESC LIMIT 21 OFFSET ?`)
       .bind(...values,(page-1)*20).all();
-    const rows = (result.results || []).map(row => ({...row,due_minor:Math.max(0,row.total_minor-row.paid_minor)}));
+    const rows = (result.results || []).map(row => ({
+      ...row,
+      net_total_minor: Math.max(0, row.total_minor - row.refunded_minor),
+      due_minor: Math.max(0, row.total_minor - row.refunded_minor - row.paid_minor),
+      refund_due_minor: Math.max(0, row.paid_minor - (row.total_minor - row.refunded_minor))
+    }));
     return json({sales:rows.slice(0,20),page,pageSize:20,hasMore:rows.length>20,nextPage:rows.length>20?page+1:null});
   }
   if (path === "/v1/sales/details" && request.method === "GET") {
@@ -368,40 +374,52 @@ async function salesReadApi(request, env, device, url, path) {
     if (!ids.length || ids.length > 20 || ids.some(id => !/^[a-f0-9-]{36}$/i.test(id)))
       return json({error:"invalid_sale_ids",maxItems:20},400);
     const marks = ids.map(() => "?").join(",");
-    const [salesResult,itemsResult,paymentsResult] = await Promise.all([
+    const [salesResult,itemsResult,paymentsResult,returnsResult] = await Promise.all([
       env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,
-        c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor
+        c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
+        COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
         FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
         WHERE s.pharmacy_id=? AND s.id IN (${marks})`)
         .bind(device.pharmacy_id,...ids).all(),
-      env.DB.prepare("SELECT sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
+      env.DB.prepare("SELECT sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
         .bind(device.pharmacy_id,...ids).all(),
       env.DB.prepare("SELECT sale_id,amount_minor,payment_method,notes,created_at FROM sale_payments WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
+        .bind(device.pharmacy_id,...ids).all(),
+      env.DB.prepare("SELECT sale_id,sale_item_id,quantity,refund_minor,restock,reason,created_at FROM sale_returns WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,created_at,id")
         .bind(device.pharmacy_id,...ids).all()
     ]);
-    const items = itemsResult.results || [], payments = paymentsResult.results || [];
+    const items = itemsResult.results || [], payments = paymentsResult.results || [], returns = returnsResult.results || [];
     return json({sales:(salesResult.results || []).map(sale => ({
       ...sale,
-      due_minor:Math.max(0,sale.total_minor-sale.paid_minor),
+      net_total_minor:Math.max(0,sale.total_minor-sale.refunded_minor),
+      due_minor:Math.max(0,sale.total_minor-sale.refunded_minor-sale.paid_minor),
+      refund_due_minor:Math.max(0,sale.paid_minor-(sale.total_minor-sale.refunded_minor)),
       items:items.filter(item => item.sale_id === sale.id),
-      payments:payments.filter(payment => payment.sale_id === sale.id)
+      payments:payments.filter(payment => payment.sale_id === sale.id),
+      returns:returns.filter(record => record.sale_id === sale.id)
     }))});
   }
   const saleMatch = path.match(/^\/v1\/sales\/([a-f0-9-]+)$/i);
   if (saleMatch && request.method === "GET") {
     const saleId = saleMatch[1];
     const sale = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,
-      c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor
+      c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
+      COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
       WHERE s.id=? AND s.pharmacy_id=?`).bind(saleId,device.pharmacy_id).first();
     if (!sale) return json({error:"sale_not_found"},404);
-    const [items,payments] = await Promise.all([
-      env.DB.prepare("SELECT id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor FROM sale_items WHERE sale_id=? AND pharmacy_id=? ORDER BY id")
+    const [items,payments,returns] = await Promise.all([
+      env.DB.prepare("SELECT id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor FROM sale_items WHERE sale_id=? AND pharmacy_id=? ORDER BY id")
         .bind(saleId,device.pharmacy_id).all(),
       env.DB.prepare("SELECT id,amount_minor,payment_method,notes,created_at FROM sale_payments WHERE sale_id=? AND pharmacy_id=? ORDER BY created_at,id")
+        .bind(saleId,device.pharmacy_id).all(),
+      env.DB.prepare("SELECT id,sale_item_id,quantity,refund_minor,restock,reason,created_at FROM sale_returns WHERE sale_id=? AND pharmacy_id=? ORDER BY created_at,id")
         .bind(saleId,device.pharmacy_id).all()
     ]);
-    return json({...sale,due_minor:Math.max(0,sale.total_minor-sale.paid_minor),items:items.results||[],payments:payments.results||[]});
+    const netTotal = Math.max(0, sale.total_minor - sale.refunded_minor);
+    return json({...sale,net_total_minor:netTotal,due_minor:Math.max(0,netTotal-sale.paid_minor),
+      refund_due_minor:Math.max(0,sale.paid_minor-netTotal),items:items.results||[],
+      payments:payments.results||[],returns:returns.results||[]});
   }
   const paymentMatch = path.match(/^\/v1\/sales\/([a-f0-9-]+)\/payments$/i);
   if (paymentMatch && request.method === "POST") {
