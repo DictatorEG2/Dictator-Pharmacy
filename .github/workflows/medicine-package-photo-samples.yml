@@ -99,7 +99,7 @@ jobs:
                       if word and c>=0:
                           words.append(word);confs.append(c)
                   text=" ".join(words)
-                  ntext=norm(text); nbrand=norm(name)
+                  ntext=norm(text.replace("and","")); brand=re.split(r"\\s+\\d",name,maxsplit=1)[0]; brand=re.split(r"\\s+nan\\b",brand,flags=re.I)[0]; nbrand=norm(brand.replace("and",""))
                   brand_hit=1 if nbrand and nbrand in ntext else 0
                   score=(sum(confs)/len(confs) if confs else 0)+brand_hit*100
                   ocr_details.append({"filename":file.get("filename",""),"ocr_confidence":round(sum(confs)/len(confs),1) if confs else 0,"brand_text_hit":bool(brand_hit),"ocr_text":text[:500]})
