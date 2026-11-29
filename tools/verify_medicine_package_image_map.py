@@ -11,7 +11,7 @@ ASSET_DIR = ROOT / "app/src/main/assets/medicine_images"
 
 
 def key(value):
-    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+    return re.sub(r"\\s+", " ", re.sub(r"[^a-z0-9]+", " ", value.lower())).strip()
 
 
 with MANIFEST.open("r", encoding="utf-8-sig", newline="") as source:
