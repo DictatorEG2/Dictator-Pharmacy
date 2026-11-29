@@ -27,3 +27,14 @@ Last updated: 2026-11-29
 - The medicine catalogue, add-medicine preview, and stock list now resolve exact local package images before falling back to the older curated remote images. The image stamp remains a separate render-time overlay.
 - Visible image attribution and full credit/license information are included. Remaining dataset labels stay unmapped unless an exact catalogue match is verified.
 - The build workflow downloads and validates assets in both debug and signed-validation jobs. No release is published by this change.
+
+
+## 2026-11-29 — catalogue-wide online package-photo lookup
+
+- Search results now always render the medicine image component, even when no local/curated image exists.
+- Stock cards and the add-medicine dialog also attempt online lookup by medicine name.
+- Added a Wikimedia Commons fallback that searches English and Arabic medicine names and accepts only image titles containing a meaningful name token.
+- Successful image URLs are cached in app preferences; Coil retains image bytes in its disk cache for repeat/offline display.
+- Lookup order: exact local CC BY package photo → existing exact brand/strength mappings → online Commons title match → no-image placeholder.
+- No APK was manually built or published, and no GitHub Release was created. Push workflows may run their existing automated checks.
+- Limitation: online fallback is lazy and triggered as each medicine appears in search/stock/add screens; it does not bulk-download every one of the 27K catalogue records in the background. A title match is a candidate visual, not proof of exact pack size/manufacturer; the app must retain a neutral fallback when no relevant file is found.
