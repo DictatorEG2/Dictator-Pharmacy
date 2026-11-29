@@ -38,9 +38,10 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, onAdjust: (Medicine) -> Unit) {
+    val context = LocalContext.current
     LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
         items(medicines, key = { it.id }) { medicine ->
-            val packageImage = medicine.imageUri?.takeIf { it.isNotBlank() } ?: MedicinePackageImages.forName(medicine.name)
+            val packageImage = medicine.imageUri?.takeIf { it.isNotBlank() } ?: MedicinePackageImages.forName(context, medicine.name)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!packageImage.isNullOrBlank()) MedicineImageWithSeal(model = packageImage, contentDescription = medicine.name, modifier = Modifier.size(62.dp), contentScale = ContentScale.Fit)
@@ -49,6 +50,9 @@ internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, on
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(medicine.name, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                         Text("القسم: " + medicine.category, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        if (MedicinePackageImages.isDatasetImage(packageImage)) {
+                            Text("مصدر الصورة: Abdelmaksoud et al. (2022) • CC BY 4.0", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                         Text("السعر: %.2f ج.م • المتاح: %d".format(medicine.sellingPrice, medicine.quantity), color = Blue, style = MaterialTheme.typography.bodySmall)
                     }
                     if (canAdjust) IconButton(onClick = { onAdjust(medicine) }) { Icon(Icons.Default.Inventory2, contentDescription = "تعديل المخزون", tint = Crimson) }
