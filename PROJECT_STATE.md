@@ -63,4 +63,13 @@ Last updated: 2026-11-29
 - This collector is for acquisition and review only. It does not add any downloaded photo to Android assets or approve product mappings. Each package must be checked for commercial name, strength, dosage form, pack size, and manufacturer before app integration.
 - The workflow is configured for manual dispatch and also runs on a push that changes the collector or workflow. The initial push will trigger the first collection attempt; inspect its Actions run and artifact before claiming success.
 
+
+
+## 2026-11-29 — structured pharmacy API product extraction (next collection run)
+- Improved the collector to preserve safe request diagnostics (HTTP method and POST body) while deliberately excluding cookies and authorization headers.
+- Extracts unique product records from successful API JSON responses into `products.jsonl` and `products.csv`, including Arabic/English commercial names, brand, category, price, stock state, product ID, and exact product image candidates.
+- Downloads product-linked CDN image candidates into `pharmacy_assets/product_images/` and writes a per-image audit CSV; page-level decorative/ambiguous images are kept separate under `images/`.
+- Deduplicates API products by product ID and image URLs per product. No candidate is automatically approved or copied into Android assets.
+- Previous collection found only 24 product records in one search response; the API's reported total was a placeholder and is not treated as a verified catalogue count. The new run will expose request parameters so pagination/search behavior can be investigated from observed traffic rather than guessed.
+
 Last updated: 2026-11-29

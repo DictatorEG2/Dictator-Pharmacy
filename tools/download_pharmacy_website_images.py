@@ -1,229 +1,177 @@
 #!/usr/bin/env python3
-"""Collect product-page images and JSON API responses for manual pharmacy-catalogue review.
+"""Collect auditable product records and package-image candidates from the approved pharmacy site.
 
-This is an acquisition/audit tool. It never writes images into the Android app.
+Nothing is imported into Android automatically. Product/API images remain review candidates
+until commercial name, strength, dosage form, pack size and manufacturer are checked.
 """
-import asyncio
-import csv
-import hashlib
-import json
-import re
+import asyncio, csv, hashlib, io, json, os, re
 from pathlib import Path
 from urllib.parse import urlparse, urldefrag
-
 from PIL import Image
 from playwright.async_api import async_playwright
 
 BASE = "https://alabdellatif-tarshouby.com"
+API_HOST = "api.alabdellatif-tarshouby.com"
+CDN_HOST = "cdn.supercommerce.io"
 DEFAULT_START = f"{BASE}/en/product/medications"
 MAX_PAGES = 60
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 MAX_JSON_BYTES = 8 * 1024 * 1024
 OUT = Path("pharmacy_assets")
 IMG_DIR = OUT / "images"
+PRODUCT_IMG_DIR = OUT / "product_images"
 
-
-def safe(value, default="item", limit=90):
-    value = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", value or "").strip()
+def safe(value, default="item", limit=100):
+    value = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", str(value or "")).strip()
     value = re.sub(r"\s+", " ", value)[:limit].strip(" .-_")
     return value or default
 
-
 def slug(value):
-    value = safe(value, "image").lower()
+    value = safe(value, "item").lower()
     value = re.sub(r"[^a-z0-9\u0600-\u06ff]+", "-", value).strip("-")
-    return value[:90] or "image"
+    return value[:90] or "item"
 
+def image_urls(product):
+    urls = [product.get("image")]
+    for item in product.get("images") or []:
+        if isinstance(item, dict): urls.extend([item.get("url"), item.get("thumbnail")])
+    for variant in product.get("product_variants") or []:
+        if isinstance(variant, dict):
+            urls.append(variant.get("image"))
+            for item in variant.get("images") or []:
+                if isinstance(item, dict): urls.extend([item.get("url"), item.get("thumbnail")])
+    result, seen = [], set()
+    for url in urls:
+        if not isinstance(url, str) or not url.startswith("https://"): continue
+        if urlparse(url).netloc != CDN_HOST or url in seen: continue
+        seen.add(url); result.append(url)
+    return result
 
-def page_category(url, heading=""):
-    # Prefer a visible category heading/breadcrumb; URL is only a fallback.
-    if heading and len(heading.strip()) < 100:
-        return safe(heading.strip(), "uncategorized")
-    parts = [p for p in urlparse(url).path.split("/") if p]
-    if len(parts) >= 3 and parts[-2] == "product":
-        return safe(parts[-1])
-    return safe(parts[-1] if parts else "home")
+def find_products(node, found):
+    if isinstance(node, dict):
+        if node.get("id") is not None and (node.get("name") or node.get("name_en") or node.get("name_ar")) and (node.get("image") or node.get("images")) and ("price" in node or "product_variants" in node):
+            found.setdefault(str(node["id"]), node)
+        for value in node.values(): find_products(value, found)
+    elif isinstance(node, list):
+        for value in node: find_products(value, found)
 
-
-async def scroll_all(page):
-    previous = 0
-    for _ in range(30):
-        height = await page.evaluate("document.body.scrollHeight")
-        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        await page.wait_for_timeout(900)
-        for label in ("Load more", "Show more", "عرض المزيد", "المزيد"):
-            try:
-                button = page.get_by_text(label, exact=False).first
-                if await button.count() and await button.is_visible():
-                    await button.click(timeout=1200)
-                    await page.wait_for_timeout(900)
-            except Exception:
-                pass
-        current = await page.evaluate("document.body.scrollHeight")
-        if current == previous and current == height:
-            break
-        previous = current
-
+async def download_image(request, url, referer, target):
+    try:
+        response = await request.get(url, timeout=30000, headers={"Referer": referer})
+        if not response.ok: return False, "http_" + str(response.status)
+        raw = await response.body()
+        if not raw or len(raw) > MAX_IMAGE_BYTES: return False, "invalid_size"
+        im = Image.open(io.BytesIO(raw)); im.verify()
+        im = Image.open(io.BytesIO(raw))
+        width, height = im.size
+        if width < 96 or height < 96: return False, "too_small"
+        im = im.convert("RGB"); im.thumbnail((1200, 1200))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        im.save(target, "JPEG", quality=91, optimize=True)
+        return True, f"{width}x{height}"
+    except Exception as exc: return False, type(exc).__name__
 
 async def main():
-    import os
     start_url = os.environ.get("PHARMACY_START_URL", DEFAULT_START).strip()
-    if not start_url.startswith(BASE + "/"):
-        raise SystemExit("PHARMACY_START_URL must be a path on the approved pharmacy domain.")
-    IMG_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT / "api_dump.jsonl").write_text("", encoding="utf-8")
-    rows, seen_images, seen_pages = [], set(), set()
-    queue = [start_url]
-    api_tasks = []
-
+    parsed_start = urlparse(start_url)
+    if parsed_start.netloc != urlparse(BASE).netloc or not parsed_start.path.startswith("/en/product/"):
+        raise SystemExit("PHARMACY_START_URL must be an /en/product/ path on the approved pharmacy domain.")
+    OUT.mkdir(exist_ok=True); IMG_DIR.mkdir(exist_ok=True); PRODUCT_IMG_DIR.mkdir(exist_ok=True)
+    for name in ("api_dump.jsonl", "products.jsonl"): (OUT / name).write_text("", encoding="utf-8")
+    queue, seen_pages, api_records, page_rows, api_tasks = [start_url], set(), [], [], []
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        context = await browser.new_context(
-            viewport={"width": 1440, "height": 1000},
-            locale="en-US",
-            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128 Safari/537.36",
-        )
+        context = await browser.new_context(viewport={"width":1440,"height":1000}, locale="en-US",
+          user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128 Safari/537.36")
         page = await context.new_page()
-
         async def capture_json(response):
             try:
-                content_type = (await response.all_headers()).get("content-type", "")
-                if "json" not in content_type.lower():
-                    return
-                if response.request.resource_type not in ("fetch", "xhr"):
-                    return
+                req = response.request
+                headers = await response.all_headers()
+                if "json" not in headers.get("content-type", "").lower() or req.resource_type not in ("fetch","xhr"): return
                 body = await response.body()
-                if len(body) > MAX_JSON_BYTES:
-                    return
+                if len(body) > MAX_JSON_BYTES: return
                 data = json.loads(body.decode("utf-8", errors="replace"))
-                record = {"url": response.url, "status": response.status, "data": data}
-                with (OUT / "api_dump.jsonl").open("a", encoding="utf-8") as stream:
-                    stream.write(json.dumps(record, ensure_ascii=False) + "\n")
-            except Exception:
-                pass
-
-        def on_response(response):
-            task = asyncio.create_task(capture_json(response))
-            api_tasks.append(task)
-
+                record = {"url":response.url,"status":response.status,"method":req.method,
+                          "post_data":req.post_data,"resource_type":req.resource_type,"data":data}
+                with (OUT / "api_dump.jsonl").open("a",encoding="utf-8") as f:
+                    f.write(json.dumps(record,ensure_ascii=False) + "\n")
+                api_records.append(record)
+            except Exception: pass
+        def on_response(response): api_tasks.append(asyncio.create_task(capture_json(response)))
         page.on("response", on_response)
 
         while queue and len(seen_pages) < MAX_PAGES:
-            url = urldefrag(queue.pop(0))[0]
-            if url in seen_pages:
-                continue
-            parsed = urlparse(url)
-            if parsed.netloc != urlparse(BASE).netloc or not parsed.path.startswith("/en/product/"):
-                continue
-            seen_pages.add(url)
-            print(f"[page {len(seen_pages)}/{MAX_PAGES}] {url}", flush=True)
+            url = urldefrag(queue.pop(0))[0]; parsed = urlparse(url)
+            if parsed.netloc != urlparse(BASE).netloc or not parsed.path.startswith("/en/product/") or url in seen_pages: continue
+            seen_pages.add(url); print(f"[page {len(seen_pages)}/{MAX_PAGES}] {url}", flush=True)
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
-                try:
-                    await page.wait_for_load_state("networkidle", timeout=15000)
-                except Exception:
-                    pass
-                await page.wait_for_timeout(1800)
-                await scroll_all(page)
-            except Exception as error:
-                print(f"[skip] {url}: {error}", flush=True)
-                continue
+                await page.goto(url,wait_until="domcontentloaded",timeout=60000)
+                try: await page.wait_for_load_state("networkidle",timeout=15000)
+                except Exception: pass
+                await page.wait_for_timeout(1600)
+                data = await page.evaluate("""() => {
+                  const clean=s=>(s||'').replace(/\\s+/g,' ').trim();
+                  const images=[...document.images].map(img=>({src:img.currentSrc||img.src||'',alt:img.alt||'',
+                    text:clean(img.closest('a,li,article,[class*=card],[class*=product]')?.innerText).slice(0,180)}));
+                  return {links:[...document.querySelectorAll('a[href]')].map(a=>a.href),images};
+                }""")
+                for link in data.get("links",[]):
+                    link=urldefrag(link)[0]; lp=urlparse(link)
+                    if lp.netloc==urlparse(BASE).netloc and lp.path.startswith("/en/product/") and link not in seen_pages and link not in queue: queue.append(link)
+                for item in data.get("images",[]):
+                    src=item.get("src","")
+                    if urlparse(src).netloc not in (urlparse(BASE).netloc,CDN_HOST): continue
+                    name=safe(item.get("alt") or item.get("text") or Path(urlparse(src).path).stem)
+                    target=IMG_DIR/(slug(name)+"-"+hashlib.sha1(src.encode()).hexdigest()[:8]+".jpg")
+                    ok,detail=await download_image(context.request,src,url,target)
+                    if ok: page_rows.append({"name":name,"source_page":url,"source_url":src,"dimensions":detail,"file":str(target),"review_status":"UNVERIFIED_PAGE_IMAGE"})
+            except Exception as exc: print(f"[skip] {url}: {exc}",flush=True)
+        if api_tasks: await asyncio.gather(*api_tasks,return_exceptions=True)
 
-            page_data = await page.evaluate("""() => {
-              const clean = s => (s || '').replace(/\\\\s+/g, ' ').trim();
-              const headings = [...document.querySelectorAll('h1,h2,[aria-current="page"],nav a')]
-                .map(e => clean(e.innerText)).filter(Boolean);
-              const heading = clean(document.querySelector('h1')?.innerText) ||
-                headings.slice(-1)[0] || document.title || '';
-              const images = [...document.images].map(img => {
-                const card = img.closest('a,li,article,[class*=card],[class*=product],[class*=item]');
-                const srcset = (img.getAttribute('srcset') || '').split(',')
-                  .map(x => x.trim().split(/\\\\s+/)[0]).filter(Boolean);
-                return {
-                  src: img.currentSrc || img.src || '',
-                  candidates: srcset,
-                  alt: img.alt || '',
-                  text: card ? clean(card.innerText).slice(0,180) : '',
-                  width: img.naturalWidth || img.width || 0,
-                  height: img.naturalHeight || img.height || 0
-                };
-              });
-              const links = [...document.querySelectorAll('a[href]')].map(a => a.href);
-              return {heading, images, links};
-            }""")
-            category = page_category(url, page_data.get("heading", ""))
-            folder = IMG_DIR / slug(category)
-            folder.mkdir(parents=True, exist_ok=True)
-
-            for link in page_data.get("links", []):
-                link = urldefrag(link)[0]
-                lp = urlparse(link)
-                if lp.netloc == urlparse(BASE).netloc and lp.path.startswith("/en/product/") and link not in seen_pages and link not in queue:
-                    queue.append(link)
-
-            for item in page_data.get("images", []):
-                candidates = [item.get("src", "")] + item.get("candidates", [])
-                src = next((s for s in candidates if s.startswith("http") and urlparse(s).netloc in (urlparse(BASE).netloc, "cdn.supercommerce.io")), "")
-                if not src or src in seen_images:
-                    continue
-                seen_images.add(src)
-                try:
-                    response = await context.request.get(src, timeout=30000, headers={"Referer": url})
-                    if not response.ok:
-                        continue
-                    raw = await response.body()
-                    if not raw or len(raw) > MAX_IMAGE_BYTES:
-                        continue
-                    try:
-                        image = Image.open(__import__("io").BytesIO(raw))
-                        image.verify()
-                        image = Image.open(__import__("io").BytesIO(raw))
-                        width, height = image.size
-                        if width < 96 or height < 96:
-                            continue
-                        image = image.convert("RGB")
-                        image.thumbnail((1200, 1200))
-                    except Exception:
-                        continue
-                    label = safe(item.get("alt") or item.get("text") or Path(urlparse(src).path).stem, "product")
-                    filename = slug(label) + "-" + hashlib.sha1(src.encode()).hexdigest()[:8] + ".jpg"
-                    target = folder / filename
-                    image.save(target, "JPEG", quality=90, optimize=True)
-                    rows.append({
-                        "category": category,
-                        "name": label,
-                        "source_page": url,
-                        "source_url": src,
-                        "width": width,
-                        "height": height,
-                        "file": str(target),
-                        "review_status": "UNVERIFIED_REVIEW_BEFORE_APP_USE",
-                    })
-                    print(f"  [image] {target}", flush=True)
-                except Exception as error:
-                    print(f"  [image-failed] {src}: {error}", flush=True)
-
-        if api_tasks:
-            await asyncio.gather(*api_tasks, return_exceptions=True)
+        products={}
+        for record in api_records:
+            if record["status"]==200 and urlparse(record["url"]).netloc==API_HOST: find_products(record["data"],products)
+        product_rows=[]; product_image_rows=[]
+        with (OUT/"products.jsonl").open("w",encoding="utf-8") as jf:
+          for pid,prod in products.items():
+            category=prod.get("category") or {}; subs=category.get("sub_categories") or []
+            pdt={"id":pid,"sku":prod.get("sku"),"name":prod.get("name") or prod.get("name_en"),
+              "name_en":prod.get("name_en"),"name_ar":prod.get("name_ar"),
+              "category_en":category.get("name"),"category_ar":category.get("name_ar"),
+              "subcategories_en":[x.get("name") for x in subs if isinstance(x,dict)],
+              "subcategories_ar":[x.get("name_ar") for x in subs if isinstance(x,dict)],
+              "brand_en":(prod.get("brand") or {}).get("name"),"brand_ar":(prod.get("brand") or {}).get("name_ar"),
+              "price":prod.get("price"),"discount_price":prod.get("discount_price"),
+              "in_stock":prod.get("in_stock"),"slug":prod.get("slug"),"share_link":prod.get("share_link"),
+              "image_candidates":image_urls(prod),"review_status":"UNVERIFIED_EXACT_PACKAGE_MATCH"}
+            jf.write(json.dumps(pdt,ensure_ascii=False)+"\n"); product_rows.append(pdt)
+            for index,src in enumerate(pdt["image_candidates"],1):
+              target=PRODUCT_IMG_DIR/(slug(pdt["name"] or pid)+"-"+safe(pid)+"-"+str(index)+".jpg")
+              ok,detail=await download_image(context.request,src,BASE,target)
+              product_image_rows.append({"product_id":pid,"name_en":pdt["name_en"],"name_ar":pdt["name_ar"],
+                "brand_en":pdt["brand_en"],"category_en":pdt["category_en"],"price":pdt["price"],
+                "source_url":src,"file":str(target) if ok else "","download_status":detail if ok else detail,
+                "review_status":pdt["review_status"]})
+              if ok: print(f"[product-image] {pid} {target}",flush=True)
         await browser.close()
 
-    with (OUT / "images.csv").open("w", newline="", encoding="utf-8-sig") as stream:
-        fields = ["category", "name", "source_page", "source_url", "width", "height", "file", "review_status"]
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
+    with (OUT/"products.csv").open("w",newline="",encoding="utf-8-sig") as f:
+      fields=["id","sku","name_en","name_ar","brand_en","brand_ar","category_en","category_ar","price","discount_price","in_stock","share_link","image_candidates","review_status"]
+      w=csv.DictWriter(f,fieldnames=fields); w.writeheader()
+      for pdt in product_rows: w.writerow({**pdt,"image_candidates":";".join(pdt["image_candidates"])})
+    with (OUT/"product_image_candidates.csv").open("w",newline="",encoding="utf-8-sig") as f:
+      fields=["product_id","name_en","name_ar","brand_en","category_en","price","source_url","file","download_status","review_status"]
+      w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(product_image_rows)
+    with (OUT/"page_images.csv").open("w",newline="",encoding="utf-8-sig") as f:
+      fields=["name","source_page","source_url","dimensions","file","review_status"]
+      w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(page_rows)
+    summary={"start_url":start_url,"pages_visited":len(seen_pages),"api_responses":len(api_records),
+      "unique_product_records":len(products),"product_image_candidates":len(product_image_rows),
+      "product_images_downloaded":sum(1 for x in product_image_rows if x["file"]),
+      "page_images_saved":len(page_rows),"api_request_details":"method and POST body captured; auth headers/cookies excluded.",
+      "warning":"All products/images are unverified candidates. Confirm commercial name, strength, form, pack size and manufacturer before app mapping."}
+    (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+    print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
 
-    summary = {
-        "start_url": start_url,
-        "pages_visited": len(seen_pages),
-        "unique_image_urls_seen": len(seen_images),
-        "images_saved": len(rows),
-        "api_dump": str(OUT / "api_dump.jsonl"),
-        "warning": "Downloaded images are unverified candidates. Review package name, strength, dosage form, pack size and manufacturer before mapping into the Android app."
-    }
-    (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+if __name__=="__main__": asyncio.run(main())
