@@ -133,3 +133,9 @@ Last updated: 2026-11-29
 - Kept catalogue search by commercial Arabic/English name and 20-item pagination. No database schema migration was required.
 - Updated the package-photo note to reflect that some verified package mappings exist while many catalogue entries still have no confirmed photo.
 - Branch: `integrate-full-pharmacy-taxonomy`. Android Debug, signed Release/signature, backend, and Worker checks must pass before merge. No release is to be published as part of this PR.
+
+
+## 2026-11-30 — release version 0.3.6
+- Bumped Android versionCode from 8 to 9 and versionName from 0.3.5 to 0.3.6 so the merged 23-group/103-subcategory taxonomy can be distributed as a proper in-place update.
+- Release must be published only by `.github/workflows/publish-release.yml` after the signed APK and all 83 bundled package photos pass validation. Existing releases v0.3.0–v0.3.5 remain unchanged.
+- This change does not alter app UI, data, or backend behavior.
