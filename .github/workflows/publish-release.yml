@@ -2,14 +2,15 @@ name: Publish signed Android update
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -67,9 +68,10 @@ jobs:
 
       - name: Verify tag matches app version
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
           APP_VERSION=$(grep 'versionName = ' app/build.gradle.kts | head -1 | cut -d '"' -f 2)
-          test "$TAG_VERSION" = "$APP_VERSION" || { echo "::error::Tag $TAG_VERSION does not match app version $APP_VERSION"; exit 1; }
+          RELEASE_TAG="v$APP_VERSION"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "Publishing app version $APP_VERSION as $RELEASE_TAG"
 
       - name: Build signed release APK
         run: gradle assembleRelease
@@ -92,6 +94,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/app-release.apk \
-            --title "Dictator Pharmacy $GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
+            --title "Dictator Pharmacy $RELEASE_TAG" \
             --notes "تحديث رسمي لتطبيق Dictator Pharmacy. يتضمن صور العبوات المعتمدة (83 صورة) داخل التطبيق. يتم التثبيت فوق النسخة الحالية دون حذف بيانات التطبيق."
