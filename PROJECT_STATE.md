@@ -54,3 +54,13 @@ Last updated: 2026-11-29
 - Category selection uses the reference catalogue's existing drugClass/uses text and loads results from Room in pages of 20. It does not change commercial-name-only search matching.
 - Categories without matching source classification text may show no results; no medicine is assigned based only on guesswork. A verified category mapping/import is still needed for comprehensive coverage.
 - The product detail dialog and category navigation are implementation work on PR #4; no release has been created.
+
+
+## 2026-11-29 — pharmacy website image/API collector
+- Added `.github/workflows/collect-pharmacy-website-images.yml`, a manually runnable GitHub Actions workflow that installs Playwright Chromium on an Ubuntu runner; no local Android/Termux setup is needed.
+- Added `tools/download_pharmacy_website_images.py` to browse the pharmacy's English medication category route, scroll/load more, follow category links (up to 60 pages), download valid image files into category folders, and record image metadata in `pharmacy_assets/images.csv`.
+- JSON responses from fetch/XHR requests are saved to `pharmacy_assets/api_dump.jsonl`; a summary is written to `pharmacy_assets/summary.json`; the workflow uploads a ZIP/artifact.
+- This collector is for acquisition and review only. It does not add any downloaded photo to Android assets or approve product mappings. Each package must be checked for commercial name, strength, dosage form, pack size, and manufacturer before app integration.
+- The workflow is configured for manual dispatch and also runs on a push that changes the collector or workflow. The initial push will trigger the first collection attempt; inspect its Actions run and artifact before claiming success.
+
+Last updated: 2026-11-29
