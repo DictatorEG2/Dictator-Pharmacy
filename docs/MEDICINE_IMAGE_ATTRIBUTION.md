@@ -46,6 +46,6 @@ The approved pharmacy seal remains a separate UI overlay. It does not alter, obs
 
 ## Important limits
 
-These 23 mappings are the exact website-derived image set currently integrated; they are not a claim that every medicine in the full Egyptian reference catalogue has a product photo. Products without an exact approved mapping continue to use the app's existing conservative fallback or neutral no-image state. No Mendeley, Wikimedia, stock, or other third-party dataset image is counted as a pharmacy-site photo.
+These 23 mappings are the exact website-derived image set currently integrated; they are not a claim that every medicine in the full Egyptian reference catalogue has a product photo. Products without one of these 23 exact approved mappings show the neutral no-image state. The app no longer searches Wikimedia or uses manufacturer/catalogue/third-party photo mappings for medicine packages.
 
 The downloader verifies source host, image readability, dimensions, unique filenames, and exact count. The signed-release workflow additionally verifies that all 23 files are inside the final APK and checks the APK signature.
