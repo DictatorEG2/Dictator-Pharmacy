@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: medicine-package-photo-samples
+  cancel-in-progress: true
+
 jobs:
   extract-package-previews:
     runs-on: ubuntu-latest
