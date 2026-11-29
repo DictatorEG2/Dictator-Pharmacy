@@ -108,3 +108,12 @@ Last updated: 2026-11-29
 ## 2026-11-29 — pagination guard refinement
 - Tightened the new API pagination loop: it no longer stops merely because a response contains fewer than 100 rows, since the server may cap page_size. It now continues until the API returns an empty page or the same page IDs repeat, with a 1,000-page safety ceiling per filter.
 - Collector script refinement commit: `e47e314883e6e759822708d4839f735d2517379d`. The earlier collector run is superseded by the concurrency-cancelled rerun on this commit; use only the latest completed run/artifact for counts.
+
+## 2026-11-29 — approved Dictator pharmacy watermark on medicine photos
+- Corrected the medicine-image overlay to match the supplied approved sample mark: circular double blue ring, curved “Ahmed Fouly”, pharmacy bowl-and-serpent emblem, stars, “pharmacy &”, and crimson “Dictator_EG”.
+- The mark is rendered as a translucent overlay at image-display time on the existing medicine image component; source package images are not edited or overwritten.
+- Manufacturer/product branding printed on the medicine packaging is preserved. The overlay is centered and scaled to remain visible on small catalogue thumbnails as well as the detail image.
+- No app layout, catalogue behavior, inventory behavior, or data model was intentionally changed for this watermark task.
+- Latest build failure at commit 7935614 was a nullable commercialNameAr passed to the detail-image content description; normalized it with orEmpty().
+- Watermark implementation commit: 48fee4e. Nullable-description build fix commit: 0c1c549. Fresh Android CI validation is pending; no APK should be considered ready until both debug and signed release jobs pass.
+- The full pharmacy-site collector run 46306761845 was still running at last check; its artifact and category/product/image counts must be inspected before claiming collection success.
