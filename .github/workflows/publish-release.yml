@@ -67,7 +67,9 @@ jobs:
           gradle-version: "8.9"
 
       - name: Verify tag matches app version
+        shell: bash
         run: |
+          set -euo pipefail
           APP_VERSION=$(grep 'versionName = ' app/build.gradle.kts | head -1 | cut -d '"' -f 2)
           RELEASE_TAG="v$APP_VERSION"
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
@@ -93,7 +95,14 @@ jobs:
       - name: Publish GitHub Release with APK
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Release $RELEASE_TAG already exists; refusing to overwrite a published APK."
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Dictator Pharmacy $RELEASE_TAG" \
             --notes "تحديث رسمي لتطبيق Dictator Pharmacy. يتضمن صور العبوات المعتمدة (83 صورة) داخل التطبيق. يتم التثبيت فوق النسخة الحالية دون حذف بيانات التطبيق."
