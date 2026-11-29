@@ -1,18 +1,18 @@
 # Medicine package image attribution
 
-The app currently uses a curated set of static image URLs from Wikimedia Commons and selected
+The app now bundles 83 exact-match package photos from a CC BY 4.0 research dataset as Android
+assets, alongside a curated set of static remote fallback images from Wikimedia Commons and selected
 Egyptian manufacturer/catalogue product pages. No image-search API or private image API is used.
-Coil loads the static image URL when the catalogue row is displayed. An internet connection is
-required for these remote photos; the catalogue remains usable offline with its existing neutral
-placeholder. Manufacturer/catalogue-hosted images are linked remotely and are not copied into
-the repository; their source pages are recorded below. A public reuse license was not stated for
-those hosted images, so remove or replace an entry if its rights holder requests it.
+The 83 bundled photos are available offline after installation; remote fallback photos still require
+internet. Manufacturer/catalogue-hosted fallback images remain linked remotely and are not copied
+into the repository; their source pages are recorded below. A public reuse license was not stated
+for those hosted images, so remove or replace an entry if its rights holder requests it.
 
-The mapping in `MedicinePackageImages.kt` is deliberately conservative. It matches commercial
-brand names, and applies strength/form checks where the available photo identifies a specific
-variant. A photo is a visual reference, not proof that the Egyptian-market pack or current
-manufacturer presentation is identical. Never use it to determine strength, formulation,
-authenticity, or dispensing suitability; verify the physical pack/barcode.
+The local package-photo map is keyed by exact catalogue record ID and English commercial name.
+The older remote fallback list remains deliberately conservative and applies brand/strength/form
+checks. A photo is a visual reference, not proof that the physical pack or current manufacturer
+presentation is identical. Never use it to determine strength, formulation, authenticity, or
+dispensing suitability; verify the physical pack/barcode.
 
 | Medicine | Commons file | Author / license | Source |
 |---|---|---|---|
@@ -71,7 +71,7 @@ A public research mirror contains the class-label index for the Mendeley dataset
 
 Important provenance and usage notes:
 - The dataset page does not state the country where the package photos were captured. Some recovered labels correspond to products also marketed in Egypt, but this does not establish that the photographed packaging is the Egyptian-market variant.
-- The image archive's Mendeley API endpoint returned HTTP 401 in the automated audit runner. Therefore no original image files have been imported or redistributed by this project yet.
+- The first anonymous Mendeley API attempt returned HTTP 401. A later public file endpoint allowed build-time retrieval; as of 2026-11-29, 83 exact-match representative photos are bundled in Android assets. Earlier audit notes above describe the state before that endpoint was identified.
 - The class labels are being compared against the Egyptian medicine catalogue to produce ranked candidate matches. Similarity is for triage only; it does not prove the photographed pack matches the catalogue record's strength, dosage form, manufacturer, or pack size.
 - No dataset image may be assigned to a medicine record or shown in the app until the actual package image has been inspected and the exact product/variant verified.
 - Credit: Esraa Abdelmaksoud, Ahmed Gadallah, and Ahmed Asad, “Mobile-Captured Pharmaceutical Medication Packages” (2022), Mendeley Data, V1, DOI 10.17632/bjy2svvmn8.1, CC BY 4.0. Label mirror: https://github.com/code-alchemist01/PharmaAPP/blob/main/turkish_pill/models/classification/class_names.txt
