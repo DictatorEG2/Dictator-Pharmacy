@@ -256,6 +256,14 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
 }
 
 @Composable
+private fun DetailLine(label: String, value: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text(value, color = Color(0xFF172B36), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
 private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Session) {
     var search by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
@@ -266,6 +274,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var showManager by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Medicine?>(null) }
     var selectedReference by remember { mutableStateOf<MedicineReference?>(null) }
+    var selectedDetailReference by remember { mutableStateOf<MedicineReference?>(null) }
     val medicines by vm.medicines.collectAsState()
     val allMedicines by vm.allMedicines.collectAsState()
     val referenceMedicines by vm.referenceMedicines.collectAsState()
@@ -447,7 +456,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                         }
                         val packageImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
                             ?: MedicinePackageImages.forReference(context, reference)
-                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                        Card(onClick = { selectedDetailReference = reference }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 MedicineImageWithSeal(
                                     model = packageImage,
@@ -613,6 +622,29 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         onDismiss = { showSale = false },
         onComplete = { lines, discountPercent, callback -> vm.completeSale(lines, discountPercent, callback) }
     )
+
+    selectedDetailReference?.let { reference ->
+        val detailImage = MedicinePackageImages.forReference(context, reference)
+        AlertDialog(
+            onDismissRequest = { selectedDetailReference = null },
+            title = { Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr, modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn)
+                    Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.titleSmall)
+                    Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
+                    if (reference.manufacturer.isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer)
+                    if (reference.drugClass.isNotBlank()) DetailLine("التصنيف", reference.drugClass.replace('.', ' '))
+                    if (reference.route.isNotBlank()) DetailLine("الشكل أو طريقة الاستخدام", reference.route)
+                    if (reference.barcode.isNotBlank()) DetailLine("الباركود", reference.barcode)
+                    if (reference.uses.isNotBlank()) DetailLine("الاستخدامات المسجلة", reference.uses)
+                    Text("السعر المعروض مرجعي وقد يختلف عن سعر البيع الفعلي في الصيدلية.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedDetailReference = null }) { Text("إغلاق") } },
+            dismissButton = { if (session.role == "manager") TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") } }
+        )
+    }
 
     if (showAdd && session.role == "manager") AddMedicineDialog(
         initialName = selectedReference?.let { if (it.commercialNameAr.isNotBlank() && it.commercialNameEn.isNotBlank()) it.commercialNameAr + " / " + it.commercialNameEn else it.commercialNameAr.ifBlank { it.commercialNameEn } } ?: "",
