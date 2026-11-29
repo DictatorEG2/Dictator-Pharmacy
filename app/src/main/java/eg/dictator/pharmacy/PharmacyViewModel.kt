@@ -257,7 +257,7 @@ internal class PharmacyViewModel(
         .flatMapLatest { (query, category, page) ->
             val normalized = normalizeMedicineQuery(query)
             when {
-                category != null && normalized.isBlank() -> dao.searchMedicineReferenceCategory(category, limit = 20, offset = page * 20)
+                category != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteCategory(category, limit = 20, offset = page * 20)
                 normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
                 else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
                     .flatMapLatest { exact ->
