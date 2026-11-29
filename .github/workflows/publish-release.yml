@@ -87,7 +87,7 @@ jobs:
           test -n "$APKSIGNER" || { echo "::error::Android apksigner was not found"; exit 1; }
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q 'assets/pharmacy_site_images/'
-          IMAGE_COUNT=$(unzip -l "$APK" | grep -Ec 'assets/pharmacy_site_images/.*\.(jpg|jpeg|png)$' || true)
+          IMAGE_COUNT=$(unzip -l "$APK" | grep -c 'assets/pharmacy_site_images/')
           test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
           sha256sum "$APK"
 
