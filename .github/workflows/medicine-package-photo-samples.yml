@@ -17,13 +17,10 @@ concurrency:
 jobs:
   extract-package-previews:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - name: Prepare image and OCR tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr
-          python -m pip install --disable-pip-version-check pillow pytesseract openpyxl
+      - name: Prepare image tools
+        run: python -m pip install --disable-pip-version-check pillow openpyxl
 
       - name: Download package samples from CC BY 4.0 dataset
         shell: bash
@@ -31,10 +28,8 @@ jobs:
           set -euo pipefail
           mkdir -p audit/images audit/contact-sheets
           python - <<'PY'
-          import csv, io, json, pathlib, re, time, urllib.parse, urllib.request, unicodedata
-          from PIL import Image, ImageOps, ImageDraw
-          import pytesseract
-          from pytesseract import Output
+          import csv, io, json, pathlib, re, time, urllib.parse, urllib.request
+          from PIL import Image, ImageDraw
           from openpyxl import load_workbook
 
           BASE="https://data.mendeley.com/public-api"
@@ -54,10 +49,6 @@ jobs:
               with urllib.request.urlopen(req,timeout=120) as r:
                   return r.read()
 
-          def norm(s):
-              s=unicodedata.normalize("NFKD",s).encode("ascii","ignore").decode().lower()
-              return re.sub(r"[^a-z0-9]+","",s)
-
           def safe(s):
               x=re.sub(r"[^A-Za-z0-9]+","-",s).strip("-").lower()
               return x[:80] or "package"
@@ -65,10 +56,10 @@ jobs:
           folders=get_json(f"{BASE}/datasets/{DID}/folders/{VERSION}")
           root_files=get_json(f"{BASE}/datasets/{DID}/files?"+urllib.parse.urlencode({"folder_id":"root","version":VERSION,"$start":0,"$limit":1000}))
           drug_list=next((x for x in root_files if x.get("filename","").lower().endswith(".xlsx")),None)
-          workbook_rows=[]
           if drug_list:
               raw=download(drug_list["content_details"]["download_url"])
               (ROOT/"drug-list.xlsx").write_bytes(raw)
+              workbook_rows=[]
               wb=load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
               for ws in wb.worksheets:
                   for row in ws.iter_rows(values_only=True):
@@ -78,78 +69,52 @@ jobs:
                   w=csv.DictWriter(f,fieldnames=["sheet","values"]);w.writeheader();w.writerows(workbook_rows)
 
           records=[]
+          contact_items=[]
           for index,folder in enumerate(folders,1):
               name=folder["name"]
               url=f"{BASE}/datasets/{DID}/files?"+urllib.parse.urlencode({"folder_id":folder["id"],"version":VERSION,"$start":0,"$limit":1000})
               files=get_json(url)
               image_files=[x for x in files if x.get("content_details",{}).get("content_type","").startswith("image/") or x.get("filename","").lower().endswith((".jpg",".jpeg",".png",".webp"))]
               image_files=sorted(image_files,key=lambda x:x.get("filename",""))[:2]
-              best=None
-              best_score=-1
-              ocr_details=[]
+              saved=[]
               for file_index,file in enumerate(image_files,1):
                   raw=download(file["content_details"]["download_url"])
                   try:
                       im=Image.open(io.BytesIO(raw)).convert("RGB")
                   except Exception:
                       continue
-                  im.thumbnail((1100,1100))
-                  data=pytesseract.image_to_data(im,lang="eng",output_type=Output.DICT)
-                  words=[]; confs=[]
-                  for word,conf in zip(data["text"],data["conf"]):
-                      word=word.strip()
-                      try: c=float(conf)
-                      except: c=-1
-                      if word and c>=0:
-                          words.append(word);confs.append(c)
-                  text=" ".join(words)
-                  ntext=norm(text.replace("and","")); brand=re.split(r"\s+\d",name,maxsplit=1)[0]; brand=re.split(r"\s+nan\b",brand,flags=re.I)[0]; nbrand=norm(brand.replace("and",""))
-                  brand_hit=1 if nbrand and nbrand in ntext else 0
-                  score=(sum(confs)/len(confs) if confs else 0)+brand_hit*100
-                  ocr_details.append({"filename":file.get("filename",""),"ocr_confidence":round(sum(confs)/len(confs),1) if confs else 0,"brand_text_hit":bool(brand_hit),"ocr_text":text[:500]})
-                  if score>best_score:
-                      best_score=score
-                      best=(file,im.copy(),text,score,brand_hit)
-              selected=""
-              ocr_text=""
-              brand_hit=False
-              if best:
-                  file,im,ocr_text,score,brand_hit=best
-                  selected=safe(name)+".jpg"
-                  out=IMGDIR/selected
-                  im.thumbnail((700,700))
-                  im.save(out,"JPEG",quality=86,optimize=True)
+                  im.thumbnail((850,850))
+                  filename=f"{safe(name)}-{file_index:02d}.jpg"
+                  im.save(IMGDIR/filename,"JPEG",quality=86,optimize=True)
+                  preview=im.copy()
+                  preview.thumbnail((104,130))
+                  saved.append(filename)
+                  if file_index==1: contact_items.append((name,preview))
               records.append({
-                  "source_folder":name,"image_files_in_folder":len(files),
-                  "sample_images_checked":len(image_files),"selected_image":selected,
-                  "ocr_brand_hit":brand_hit,"ocr_text":ocr_text[:500],
-                  "selection_note":"OCR-ranked sample only; inspect package variant before app mapping",
+                  "source_folder":name,"images_in_folder":len(image_files) if len(files) else 0,
+                  "sample_1":saved[0] if saved else "",
+                  "sample_2":saved[1] if len(saved)>1 else "",
                   "source_dataset_doi":"10.17632/bjy2svvmn8.1","license":"CC BY 4.0",
-                  "credit":"Abdelmaksoud, Gadallah & Asad (2022)"
+                  "credit":"Abdelmaksoud, Gadallah & Asad (2022)",
+                  "review_status":"PHOTO_SAMPLE_ONLY - verify exact Egyptian variant before app mapping"
               })
-              if index%10==0: print(f"Processed {index}/{len(folders)} package folders",flush=True)
-              time.sleep(0.05)
+              if index%10==0: print(f"Downloaded samples for {index}/{len(folders)} packages",flush=True)
+              time.sleep(0.04)
 
           fields=list(records[0]) if records else []
           with (ROOT/"package-photo-samples.csv").open("w",encoding="utf-8-sig",newline="") as f:
               w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(records)
-          # Contact sheets: 5 columns x 10 rows per page, each tile contains the selected photo and its source label.
-          images=[]
-          for rec in records:
-              if rec["selected_image"]:
-                  im=Image.open(IMGDIR/rec["selected_image"]).convert("RGB")
-                  im.thumbnail((210,170))
-                  images.append((rec["source_folder"],im))
-          for page in range((len(images)+49)//50):
-              subset=images[page*50:(page+1)*50]
-              sheet=Image.new("RGB",(5*230,10*210),"white")
+          # Contact sheets: 5 columns x 10 rows per page.
+          for page in range((len(contact_items)+49)//50):
+              subset=contact_items[page*50:(page+1)*50]
+              sheet=Image.new("RGB",(5*230,10*180),"white")
               draw=ImageDraw.Draw(sheet)
               for i,(label,im) in enumerate(subset):
-                  x=(i%5)*230+10;y=(i//5)*210+8
+                  x=(i%5)*230+8;y=(i//5)*180+4
                   sheet.paste(im,(x,y))
-                  draw.text((x,y+174),label[:34],fill="black")
+                  draw.text((x,y+134),label[:34],fill="black")
               sheet.save(ROOT/"contact-sheets"/f"packages-{page+1:02d}.jpg",quality=88,optimize=True)
-          summary={"source_dataset":"Mobile-Captured Pharmaceutical Medication Packages","doi":"10.17632/bjy2svvmn8.1","license":"CC BY 4.0","folders":len(folders),"sample_images_checked":sum(r["sample_images_checked"] for r in records),"selected_previews":sum(bool(r["selected_image"]) for r in records),"ocr_brand_hits":sum(bool(r["ocr_brand_hit"]) for r in records),"drug_list_xlsx_downloaded":bool(drug_list),"note":"Selected previews are OCR-ranked samples, not confirmed Egyptian-market package matches. Verify strength, dosage form, pack size and manufacturer before use."}
+          summary={"source_dataset":"Mobile-Captured Pharmaceutical Medication Packages","doi":"10.17632/bjy2svvmn8.1","license":"CC BY 4.0","package_folders":len(folders),"sample_images_downloaded":sum(bool(r["sample_1"])+bool(r["sample_2"]) for r in records),"package_previews":sum(bool(r["sample_1"]) for r in records),"drug_list_xlsx_downloaded":bool(drug_list),"note":"These are representative samples only. Verify the exact strength, dosage form, pack size, and manufacturer against the Egyptian catalogue before app mapping."}
           (ROOT/"sample-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
           print(json.dumps(summary,ensure_ascii=False))
           PY
