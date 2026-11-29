@@ -4,11 +4,11 @@ import android.content.Context
 import eg.dictator.pharmacy.data.MedicineReference
 
 /**
- * Curated, name-and-strength constrained package photos.
+ * Exact catalogue-indexed offline package photos plus conservative static remote fallbacks.
  *
- * Images are hosted as static Wikimedia Commons files (no search API or private image API).
- * Do not broaden a match to an ingredient-only match: package identity matters.
- * The attribution/license register is kept in docs/MEDICINE_IMAGE_ATTRIBUTION.md.
+ * The local CC BY 4.0 map is keyed by exact catalogue record name; remote fallback matches
+ * remain brand/strength constrained. Do not broaden a match to an ingredient-only match:
+ * package identity matters. Attribution is kept in docs/MEDICINE_IMAGE_ATTRIBUTION.md.
  */
 internal object MedicinePackageImages {
     private data class Match(
