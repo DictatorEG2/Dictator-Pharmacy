@@ -117,3 +117,11 @@ Last updated: 2026-11-29
 - Latest build failure at commit 7935614 was a nullable commercialNameAr passed to the detail-image content description; normalized it with orEmpty().
 - Watermark implementation commit: 48fee4e. Nullable-description build fix commit: 0c1c549. Fresh Android CI validation is pending; no APK should be considered ready until both debug and signed release jobs pass.
 - The full pharmacy-site collector run 46306761845 was still running at last check; its artifact and category/product/image counts must be inspected before claiming collection success.
+
+
+## 2026-11-30 — pharmacy website product-photo mappings
+- Reviewed the saved website collector artifact. The product API export is empty because the site's product/API requests were blocked; the artifact contains 27 named medicine-package photo candidates from rendered category pages, plus 23 top-level medication groups and 103 subcategories in the captured category tree.
+- Added strict brand + strength/form/pack-size constrained image mappings for the identified website photos (Panadol, Augmentin variants, Otrivin variants, Voltaren sizes, Zyrtec, Linex, Controloc, Epirizine, and others). These use the pharmacy CDN URLs and retain the app's separate pharmacy-seal overlay; no packaging branding is edited.
+- Excluded non-medicine page graphics and ambiguous placeholders from medicine matching.
+- Important limitation: these are website-derived online image mappings, not a bulk offline image import. Product prices and the full 23-group/103-subcategory website taxonomy are not yet integrated. Existing app categories remain the current broad catalogue filters; do not claim exact category parity with the website.
+- Next validation: Android debug build, signed release build/signature validation, and backend checks. Do not publish a release until all required checks pass.
