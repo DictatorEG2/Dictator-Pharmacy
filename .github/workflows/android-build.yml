@@ -26,6 +26,11 @@ jobs:
           mkdir -p app/src/main/assets
           curl --fail --location --retry 3 --output app/src/main/assets/egyptian-drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
           test -s app/src/main/assets/egyptian-drugs.csv
+      - name: Download exact-match CC BY 4.0 package photos
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python tools/download_medicine_package_images.py
+          python tools/verify_medicine_package_image_map.py
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -86,6 +91,11 @@ jobs:
           test -s "$RUNNER_TEMP/android-signing/release.jks"
           keytool -list -keystore "$RUNNER_TEMP/android-signing/release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-signing/release.jks" >> "$GITHUB_ENV"
+      - name: Download exact-match CC BY 4.0 package photos
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python tools/download_medicine_package_images.py
+          python tools/verify_medicine_package_image_map.py
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
