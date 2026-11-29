@@ -143,6 +143,9 @@ internal object MedicinePackageImages {
         )
     )
 
+    fun isPharmacySiteImage(image: String?): Boolean =
+        image?.startsWith("file:///android_asset/pharmacy_site_images/") == true
+
     fun forReference(@Suppress("UNUSED_PARAMETER") context: Context, reference: MedicineReference): String? =
         find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
