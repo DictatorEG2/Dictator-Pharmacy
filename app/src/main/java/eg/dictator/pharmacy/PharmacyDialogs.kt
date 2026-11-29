@@ -44,7 +44,7 @@ internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, on
             val packageImage = medicine.imageUri?.takeIf { it.isNotBlank() } ?: MedicinePackageImages.forName(context, medicine.name)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!packageImage.isNullOrBlank()) MedicineImageWithSeal(model = packageImage, contentDescription = medicine.name, modifier = Modifier.size(62.dp), contentScale = ContentScale.Fit)
+                    if (!packageImage.isNullOrBlank()) MedicineImageWithSeal(model = packageImage, contentDescription = medicine.name, modifier = Modifier.size(62.dp), contentScale = ContentScale.Fit, searchName = medicine.name)
                     else Surface(modifier = Modifier.size(62.dp), color = Color(0xFFE9EEF0), shape = RoundedCornerShape(10.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Medication, contentDescription = "لا توجد صورة موثقة", tint = Crimson, modifier = Modifier.size(30.dp)) } }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -106,7 +106,7 @@ internal fun AddMedicineDialog(
                 OutlinedTextField(price, { price = it; error = null }, label = { Text("سعر البيع") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), enabled = !saving)
                 OutlinedTextField(quantity, { quantity = it.filter(Char::isDigit); error = null }, label = { Text("الكمية") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), enabled = !saving)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (imageUri != null) MedicineImageWithSeal(model = imageUri, contentDescription = "صورة الدواء", modifier = Modifier.size(64.dp), contentScale = ContentScale.Crop)
+                    if (imageUri != null) MedicineImageWithSeal(model = imageUri, contentDescription = "صورة الدواء", modifier = Modifier.size(64.dp), contentScale = ContentScale.Crop, searchName = medicineName)
                     OutlinedButton(enabled = !saving, onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text(if (imageUri == null) "إضافة صورة الدواء" else "تغيير الصورة") }
                 }
                 if (MedicinePackageImages.isDatasetImage(imageUri)) {
