@@ -256,26 +256,6 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
 }
 
 
-private data class MedicineCatalogueCategory(val label: String, val key: String)
-
-private val medicineCatalogueCategories = listOf(
-    MedicineCatalogueCategory("القلب والدم والضغط", "cardiovascular"),
-    MedicineCatalogueCategory("المخ والأعصاب", "neurological"),
-    MedicineCatalogueCategory("الجهاز الهضمي", "digestive"),
-    MedicineCatalogueCategory("السكري", "diabetes"),
-    MedicineCatalogueCategory("الربو والتنفس", "respiratory"),
-    MedicineCatalogueCategory("الحساسية", "allergy"),
-    MedicineCatalogueCategory("البرد والكحة", "cold"),
-    MedicineCatalogueCategory("المضادات الحيوية والميكروبات", "antimicrobial"),
-    MedicineCatalogueCategory("العين والأذن", "eye"),
-    MedicineCatalogueCategory("الجلد والجروح", "dermatology"),
-    MedicineCatalogueCategory("المرأة والهرمونات", "women"),
-    MedicineCatalogueCategory("الكلى والمسالك", "urinary"),
-    MedicineCatalogueCategory("العظام والمفاصل", "bone"),
-    MedicineCatalogueCategory("الأورام والمناعة", "oncology"),
-    MedicineCatalogueCategory("الفيتامينات والمكملات", "vitamins"),
-)
-
 @Composable
 private fun DetailLine(label: String, value: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -297,6 +277,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var selectedReference by remember { mutableStateOf<MedicineReference?>(null) }
     var selectedDetailReference by remember { mutableStateOf<MedicineReference?>(null) }
     var selectedCatalogueCategory by remember { mutableStateOf<String?>(null) }
+    var expandedWebsiteCategory by remember { mutableStateOf<String?>(null) }
+    var selectedWebsiteSubcategory by remember { mutableStateOf<String?>(null) }
     val medicines by vm.medicines.collectAsState()
     val allMedicines by vm.allMedicines.collectAsState()
     val referenceMedicines by vm.referenceMedicines.collectAsState()
@@ -454,21 +436,55 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 1 -> {
                     Text("دليل الأدوية المصري", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = search, onValueChange = { search = it; selectedCatalogueCategory = null; vm.setCategoryFilter(null); vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
+                    OutlinedTextField(value = search, onValueChange = { search = it; selectedCatalogueCategory = null; expandedWebsiteCategory = null; selectedWebsiteSubcategory = null; vm.setCategoryFilter(null); vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
                     Text("تصفح حسب القسم", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text("تصنيف الصيدلية: 23 قسمًا رئيسيًا و103 أقسام فرعية", color = Muted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedCatalogueCategory == null, onClick = { selectedCatalogueCategory = null; vm.setCategoryFilter(null) }, label = { Text("كل الأدوية") })
-                        medicineCatalogueCategories.forEach { category ->
-                            FilterChip(selected = selectedCatalogueCategory == category.key, onClick = {
-                                selectedCatalogueCategory = category.key
-                                search = ""
-                                vm.setSearchText("")
-                                vm.setCategoryFilter(category.key)
-                            }, label = { Text(category.label) })
+                        FilterChip(
+                            selected = selectedCatalogueCategory == null,
+                            onClick = {
+                                selectedCatalogueCategory = null
+                                expandedWebsiteCategory = null
+                                selectedWebsiteSubcategory = null
+                                vm.setCategoryFilter(null)
+                            },
+                            label = { Text("كل الأدوية") }
+                        )
+                        websiteMedicineCategories.forEach { category ->
+                            FilterChip(
+                                selected = selectedCatalogueCategory == category.key,
+                                onClick = {
+                                    val wasExpanded = expandedWebsiteCategory == category.key
+                                    selectedCatalogueCategory = category.key
+                                    expandedWebsiteCategory = if (wasExpanded) null else category.key
+                                    selectedWebsiteSubcategory = null
+                                    search = ""
+                                    vm.setSearchText("")
+                                    vm.setCategoryFilter(category.key)
+                                },
+                                label = { Text(category.label) }
+                            )
                         }
                     }
+                    websiteMedicineCategories.firstOrNull { it.key == expandedWebsiteCategory }?.let { category ->
+                        Text("الأقسام الفرعية • " + category.label, color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            category.subcategories.forEach { subcategory ->
+                                FilterChip(
+                                    selected = selectedWebsiteSubcategory == subcategory,
+                                    onClick = { selectedWebsiteSubcategory = subcategory },
+                                    label = { Text(subcategory) }
+                                )
+                            }
+                        }
+                        Text(
+                            "الأقسام الفرعية منقولة من تصنيف الموقع. قاعدة الأدوية الحالية لا تحتوي ربطًا موثقًا لكل صنف بالقسم الفرعي؛ لذلك نتائج البحث تُصفّى بالقسم الرئيسي المحدد فقط.",
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                     if (selectedCatalogueCategory != null) {
-                        Text(medicineCatalogueCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
+                        Text(websiteMedicineCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
                     }
                     
                     if (referenceMedicineCount == 0) {
@@ -524,7 +540,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                             Text(if (search.isBlank()) "عرض 20 دواء آخر" else "عرض 20 نتيجة أخرى")
                         }
                     }
-                    Text("صور العبوات ليست ضمن مصدر البيانات؛ أضف صورة حقيقية عند تسجيل الصنف.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("تظهر صور العبوات المتاحة، وقد لا تتوفر صورة موثقة لكل صنف.", color = Muted, style = MaterialTheme.typography.labelSmall)
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mahmoudfalous/eg-drugs"))) }) {
                         Text("مصدر دليل الأدوية: Egyptian Drug Database • CC BY 4.0")
                     }
