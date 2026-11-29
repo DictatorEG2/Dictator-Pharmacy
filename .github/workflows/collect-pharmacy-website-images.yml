@@ -41,7 +41,7 @@ jobs:
 
       - name: Browse pharmacy categories and collect images/API data
         env:
-          PHARMACY_START_URL: \${{ github.event.inputs.start_url || 'https://alabdellatif-tarshouby.com/en/product/medications' }}
+          PHARMACY_START_URL: ${{ github.event.inputs.start_url || 'https://alabdellatif-tarshouby.com/en/product/medications' }}
         run: python tools/download_pharmacy_website_images.py
 
       - name: Package collected assets
@@ -52,12 +52,10 @@ jobs:
           fi
 
       - name: Upload collection artifact
-        if: always()
+        if: always() && hashFiles('pharmacy-website-assets.zip') != ''
         uses: actions/upload-artifact@v4
         with:
           name: pharmacy-website-images-and-api
-          path: |
-            pharmacy-website-assets.zip
-            pharmacy_assets/
-          if-no-files-found: warn
+          path: pharmacy-website-assets.zip
+          if-no-files-found: error
           retention-days: 14
