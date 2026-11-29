@@ -4,11 +4,9 @@ import android.content.Context
 import eg.dictator.pharmacy.data.MedicineReference
 
 /**
- * Exact catalogue-indexed offline package photos plus conservative static remote fallbacks.
- *
- * The local CC BY 4.0 map is keyed by exact catalogue record name; remote fallback matches
- * remain brand/strength constrained. Do not broaden a match to an ingredient-only match:
- * package identity matters. Attribution is kept in docs/MEDICINE_IMAGE_ATTRIBUTION.md.
+ * Pharmacy website package photos are bundled as offline Android assets at build time.
+ * Website matches remain brand/strength/form/pack constrained; other conservative fallbacks
+ * stay remote. Never broaden a match to an ingredient-only match: package identity matters.
  */
 internal object MedicinePackageImages {
     private data class Match(
@@ -17,7 +15,11 @@ internal object MedicinePackageImages {
         val accepts: (String) -> Boolean = { true },
         val externalUrl: String? = null
     ) {
-        val url: String get() = externalUrl ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
+        val url: String get() = externalUrl?.let { source ->
+            if (source.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/")) {
+                "file:///android_asset/pharmacy_site_images/${source.substringAfterLast('/').substringBefore('?')}"
+            } else source
+        } ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
     }
 
     private val matches = listOf(
@@ -141,62 +143,16 @@ internal object MedicinePackageImages {
         )
     )
 
-    private data class DatasetImage(val catalogueName: String, val assetFile: String)
+    fun forReference(@Suppress("UNUSED_PARAMETER") context: Context, reference: MedicineReference): String? =
+        find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
-    @Volatile
-    private var datasetImageCache: List<DatasetImage>? = null
+    fun forName(@Suppress("UNUSED_PARAMETER") context: Context, name: String): String? =
+        find(listOf(name) + name.split('/'))
 
-    fun forReference(context: Context, reference: MedicineReference): String? =
-        datasetImage(context, reference.commercialNameEn)
-            ?: find(listOf(reference.commercialNameEn, reference.commercialNameAr))
-
-    fun forName(context: Context, name: String): String? =
-        datasetImage(context, name) ?: find(listOf(name) + name.split('/'))
-
-    // Compatibility overloads retain the previously curated remote-photo resolver.
     fun forReference(reference: MedicineReference): String? =
         find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
     fun forName(name: String): String? = find(listOf(name) + name.split('/'))
-
-    fun isDatasetImage(image: String?): Boolean =
-        image?.startsWith("file:///android_asset/medicine_images/") == true
-
-    private fun datasetImage(context: Context, value: String): String? {
-        val key = catalogueKey(value)
-        if (key.isBlank()) return null
-        val match = datasetImages(context).firstOrNull { catalogueKey(it.catalogueName) == key }
-            ?: return null
-        return "file:///android_asset/medicine_images/${match.assetFile}"
-    }
-
-    private fun datasetImages(context: Context): List<DatasetImage> {
-        datasetImageCache?.let { return it }
-        synchronized(this) {
-            datasetImageCache?.let { return it }
-            val loaded = try {
-                context.applicationContext.assets.open("medicine-package-image-map.csv")
-                    .bufferedReader(Charsets.UTF_8).useLines { lines ->
-                        lines.drop(1).mapNotNull { line ->
-                            val cells = line.split(',', limit = 3)
-                            if (cells.size != 3) null
-                            else DatasetImage(cells[1].trim(), imageFileName(cells[0].trim()))
-                        }.toList()
-                    }
-            } catch (_: Exception) {
-                emptyList()
-            }
-            datasetImageCache = loaded
-            return loaded
-        }
-    }
-
-    private fun imageFileName(label: String): String =
-        label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(80) + ".jpg"
-
-    private fun catalogueKey(value: String): String =
-        value.lowercase().replace(Regex("[^a-z0-9]+"), " ")
-            .trim().replace(Regex("\\s+"), " ")
 
     private fun find(names: List<String>): String? {
         val candidates = names.map(::normalizeMedicineQuery).filter { it.isNotBlank() }
