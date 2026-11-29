@@ -160,22 +160,25 @@ async def main():
                 payload["page"] = page_number
                 payload["page_size"] = "100"
                 try:
-                    result = await page.evaluate("""async ({endpoint, payload}) => {
-                      const response = await fetch(endpoint, {
-                        method: 'POST',
-                        headers: {'Content-Type':'application/json','Accept':'application/json'},
-                        body: JSON.stringify(payload),
-                        credentials: 'omit'
-                      });
-                      const body = await response.text();
-                      let data; try { data = JSON.parse(body); } catch (_) { data = {raw:body.slice(0,500)}; }
-                      return {status:response.status, data};
-                    }""", {"endpoint": f"https://{API_HOST}/api/customer/products/search?enable_search_side_filters=1", "payload": payload})
+                    # Use Playwright's API request context rather than page.evaluate(fetch).
+                    # The latter is blocked by the pharmacy API's cross-origin browser policy.
+                    response = await context.request.post(
+                        f"https://{API_HOST}/api/customer/products/search?enable_search_side_filters=1",
+                        data=payload,
+                        headers={
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "Origin": BASE,
+                            "Referer": f"{BASE}/en/product/medications",
+                        },
+                        timeout=60000,
+                    )
                     request_count += 1
-                    if result["status"] != 200:
-                        print(f"[api-skip] {label} page={page_number} status={result['status']}", flush=True)
+                    if response.status != 200:
+                        print(f"[api-skip] {label} page={page_number} status={response.status}", flush=True)
                         break
-                    data = result["data"].get("data", {})
+                    response_data = await response.json()
+                    data = response_data.get("data", {}) if isinstance(response_data, dict) else {}
                     batch = data.get("products", []) if isinstance(data, dict) else []
                     if not isinstance(batch, list) or not batch:
                         print(f"[api-end] {label} page={page_number} empty", flush=True)
@@ -201,8 +204,11 @@ async def main():
                     print(f"[api-error] {label} page={page_number}: {type(exc).__name__}: {exc}", flush=True)
                     break
 
-        # Query every top-level category, then each group and subcategory explicitly.
-        # This catches catalogues where the root listing omits nested products.
+        # The requested catalogue is medicines only; skip cosmetics, devices and supplements.
+        categories = [c for c in categories if isinstance(c, dict) and c.get("slug") == "medications"]
+        if not categories:
+            raise RuntimeError("The pharmacy API did not return the MEDICATIONS category.")
+        # Query the medicine category, then each group and subcategory explicitly.
         for category in categories:
             if not isinstance(category, dict) or not category.get("slug"): continue
             cat_slug = category["slug"]
@@ -260,6 +266,8 @@ async def main():
     with (OUT/"page_images.csv").open("w",newline="",encoding="utf-8-sig") as f:
       fields=["name","source_page","source_url","dimensions","file","review_status"]
       w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(page_rows)
+    if not product_rows:
+      raise RuntimeError("The pharmacy product-search API returned zero medicine records; refusing to mark collection successful.")
     category_product_counts = {}
     for product in product_rows:
       for source in product["source_filters"]:
