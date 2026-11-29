@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -267,14 +268,13 @@ private val medicineCatalogueCategories = listOf(
     MedicineCatalogueCategory("الحساسية", "allergy"),
     MedicineCatalogueCategory("البرد والكحة", "cold"),
     MedicineCatalogueCategory("المضادات الحيوية والميكروبات", "antimicrobial"),
-    MedicineCatalogueCategory("العين والأذن", "eye-ear"),
+    MedicineCatalogueCategory("العين والأذن", "eye"),
     MedicineCatalogueCategory("الجلد والجروح", "dermatology"),
-    MedicineCatalogueCategory("المرأة والهرمونات", "women-hormones"),
+    MedicineCatalogueCategory("المرأة والهرمونات", "women"),
     MedicineCatalogueCategory("الكلى والمسالك", "urinary"),
     MedicineCatalogueCategory("العظام والمفاصل", "bone"),
-    MedicineCatalogueCategory("الأورام والمناعة", "oncology-immunity"),
+    MedicineCatalogueCategory("الأورام والمناعة", "oncology"),
     MedicineCatalogueCategory("الفيتامينات والمكملات", "vitamins"),
-    MedicineCatalogueCategory("أدوية أخرى", "other")
 )
 
 @Composable
@@ -455,7 +455,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 1 -> {
                     Text("دليل الأدوية المصري", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = search, onValueChange = { search = it; vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
+                    OutlinedTextField(value = search, onValueChange = { search = it; selectedCatalogueCategory = null; vm.setCategoryFilter(null); vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
                     Text("تصفح حسب القسم", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = selectedCatalogueCategory == null, onClick = { selectedCatalogueCategory = null; vm.setCategoryFilter(null) }, label = { Text("كل الأدوية") })
