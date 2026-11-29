@@ -28,8 +28,8 @@ jobs:
           set -euo pipefail
           test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1; }
           test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD repository secret"; exit 1; }
-          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS repository secret"; exit 1; }
-          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD repository secret"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD"; exit 1; }
           mkdir -p "$RUNNER_TEMP/android-signing"
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/release.jks"
           test -s "$RUNNER_TEMP/android-signing/release.jks"
@@ -41,19 +41,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download CC BY 4.0 Egyptian medicine reference catalogue
+      - name: Download Egyptian medicine reference catalogue
         run: |
           mkdir -p app/src/main/assets
           curl --fail --location --retry 3 --output app/src/main/assets/egyptian-drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
           test -s app/src/main/assets/egyptian-drugs.csv
 
-      - name: Download and verify all approved package photos
+      - name: Download and verify pharmacy website package photos
         run: |
           python -m pip install --disable-pip-version-check pillow
-          python tools/download_medicine_package_images.py
-          python tools/verify_medicine_package_image_map.py
-          test "$(find app/src/main/assets/medicine_images -maxdepth 1 -type f -name '*.jpg' | wc -l)" -eq 83
-          test -s app/src/main/assets/medicine-image-credits.txt
+          python tools/download_pharmacy_site_package_images.py
+          test "$(find app/src/main/assets/pharmacy_site_images -maxdepth 1 -type f | wc -l)" -eq 23
+          test -s app/src/main/assets/pharmacy-site-image-manifest.json
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -78,7 +77,7 @@ jobs:
       - name: Build signed release APK
         run: gradle assembleRelease
 
-      - name: Verify APK signature and bundled photos
+      - name: Verify APK signature and bundled pharmacy-site photos
         shell: bash
         run: |
           set -euo pipefail
@@ -87,9 +86,9 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           test -n "$APKSIGNER" || { echo "::error::Android apksigner was not found"; exit 1; }
           "$APKSIGNER" verify --verbose --print-certs "$APK"
-          unzip -l "$APK" | grep -q 'assets/medicine_images/'
-          IMAGE_COUNT=$(unzip -l "$APK" | grep -c 'assets/medicine_images/.*\.jpg$' || true)
-          test "$IMAGE_COUNT" -eq 83 || { echo "::error::Expected 83 bundled package photos, found $IMAGE_COUNT"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/pharmacy_site_images/'
+          IMAGE_COUNT=$(unzip -l "$APK" | grep -Ec 'assets/pharmacy_site_images/.*\.(jpg|jpeg|png)$' || true)
+          test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
           sha256sum "$APK"
 
       - name: Publish GitHub Release with APK
@@ -105,4 +104,4 @@ jobs:
           gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "Dictator Pharmacy $RELEASE_TAG" \
-            --notes "تحديث رسمي لتطبيق Dictator Pharmacy. يتضمن صور العبوات المعتمدة (83 صورة) داخل التطبيق. يتم التثبيت فوق النسخة الحالية دون حذف بيانات التطبيق."
+            --notes "تحديث رسمي لتطبيق Dictator Pharmacy. يتضمن 23 صورة عبوة من موقع الصيدلية محفوظة داخل التطبيق وتعمل دون إنترنت. يتم التثبيت فوق النسخة الحالية دون حذف بيانات التطبيق."
