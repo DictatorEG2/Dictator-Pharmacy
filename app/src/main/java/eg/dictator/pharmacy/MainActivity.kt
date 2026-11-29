@@ -666,7 +666,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         val detailImage = MedicinePackageImages.forReference(context, reference)
         AlertDialog(
             onDismissRequest = { selectedDetailReference = null },
-            title = { Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
+            title = { Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr, modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn.orEmpty())

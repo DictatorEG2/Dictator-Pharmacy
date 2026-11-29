@@ -79,3 +79,9 @@ Last updated: 2026-11-29
 - The Android Actions run at the previous branch head failed in both Debug and Release Kotlin compilation at MainActivity.kt:678 because a nullable English commercial name was passed to non-null UI parameters. Corrected the detail dialog to pass an empty-string fallback; rebuild validation is pending.
 - Backend checks passed in that run. No APK or release was produced.
 - The structured pharmacy collector is running on the updated branch head; wait for its artifact and inspect the product/image counts before treating collection as complete.
+
+
+## Build follow-up — 2026-11-29
+- Android build run `46303213137` failed in both Debug and Release compilation at `MainActivity.kt:678`: nullable `commercialNameEn` used as the fallback for `ifBlank`.
+- Next fix: normalize that fallback with `orEmpty()`; rerun Android CI and verify both APK artifacts before considering a build ready.
+- Reference photo download step completed successfully for all 83 approved exact-match CC BY 4.0 package-photo mappings; the build did not complete, so no APK is available from this run.
