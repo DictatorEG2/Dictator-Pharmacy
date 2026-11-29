@@ -523,8 +523,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                     Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                                     Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall)
                                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    if (MedicinePackageImages.isDatasetImage(packageImage)) {
-                                        Text("مصدر الصورة: Abdelmaksoud et al. (2022) • CC BY 4.0", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
+                                        Text("مصدر الصورة: موقع صيدلية العبد اللطيف الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, style = MaterialTheme.typography.labelMedium)
                                     if (existingMedicine != null) Text("في مخزون الصيدلية: " + existingMedicine.quantity, color = Blue, style = MaterialTheme.typography.labelSmall)
