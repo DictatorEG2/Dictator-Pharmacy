@@ -194,7 +194,8 @@ async def main():
                         products[pid] = item
                         product_sources.setdefault(pid, set()).add(label)
                     print(f"[api-page] {label} page={page_number} rows={len(batch)} new={added} unique={len(products)}", flush=True)
-                    if len(batch) < 100: break
+                    # Do not stop on a short page: the API may cap page_size below 100.
+                    # Continue until an empty response or a repeated page proves pagination ended.
                     page_number += 1
                 except Exception as exc:
                     print(f"[api-error] {label} page={page_number}: {type(exc).__name__}: {exc}", flush=True)
