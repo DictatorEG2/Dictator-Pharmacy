@@ -45,7 +45,6 @@ internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, on
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     MedicineImageWithSeal(model = packageImage, contentDescription = medicine.name, modifier = Modifier.size(62.dp), contentScale = ContentScale.Fit, searchName = medicine.name)
-                    else Surface(modifier = Modifier.size(62.dp), color = Color(0xFFE9EEF0), shape = RoundedCornerShape(10.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Medication, contentDescription = "لا توجد صورة موثقة", tint = Crimson, modifier = Modifier.size(30.dp)) } }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(medicine.name, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
