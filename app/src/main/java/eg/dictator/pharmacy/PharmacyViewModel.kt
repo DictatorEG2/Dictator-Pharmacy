@@ -246,25 +246,24 @@ internal class PharmacyViewModel(
     }
     val searchText = MutableStateFlow("")
     private val referencePage = MutableStateFlow(0)
+    private val categoryFilter = MutableStateFlow<String?>(null)
+    fun setCategoryFilter(value: String?) { referencePage.value = 0; categoryFilter.value = value }
     fun setSearchText(value: String) {
         referencePage.value = 0
         searchText.value = value
     }
     fun loadMoreReferenceMedicines() { referencePage.value += 1 }
-    val referenceMedicines = combine(searchText, referencePage) { query, page -> query to page }
-        .flatMapLatest { (query, page) ->
+    val referenceMedicines = combine(searchText, categoryFilter, referencePage) { query, category, page -> Triple(query, category, page) }
+        .flatMapLatest { (query, category, page) ->
             val normalized = normalizeMedicineQuery(query)
-            if (normalized.isBlank()) {
-                dao.browseMedicineReference(limit = 20, offset = page * 20)
-            } else {
-                dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
+            when {
+                category != null && normalized.isBlank() -> dao.searchMedicineReferenceCategory(category, limit = 20, offset = page * 20)
+                normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
+                else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
                     .flatMapLatest { exact ->
-                        if (exact.isNotEmpty() || page > 0 || normalized.length < 3) {
-                            flowOf(exact)
-                        } else {
-                            dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250)
-                                .map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
-                        }
+                        if (exact.isNotEmpty() || page > 0 || normalized.length < 3) flowOf(exact)
+                        else dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250)
+                            .map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
                     }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

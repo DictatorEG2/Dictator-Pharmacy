@@ -46,3 +46,11 @@ Last updated: 2026-11-29
 - Removed scientific name, drug-class, and use snippets from medicine catalogue cards so the browse view is product-name-led.
 - Kept reference fields in the data model for a future dedicated product-details page; they are not deleted from stored records.
 - Next UI phase: product detail page inspired by Al-Abdellatif Tarshouby (large package image, product name, price, pack/form/strength and product metadata), then expandable catalogue categories. Image acquisition remains a separate batch task; no claim that all catalogue products have photos.
+
+
+## 2026-11-29 — expandable medicine catalogue categories
+- Added an expandable, horizontally browsable medicine-category selector inspired by Al-Abdellatif Altarshouby Pharmacy's medication taxonomy.
+- Initial categories include cardiovascular/blood/pressure, neurological, digestive, diabetes, respiratory/asthma, allergy, cold/cough, antimicrobials, eye/ear, dermatology, women's health/hormones, urinary, bone/joints, oncology/immunity, vitamins/supplements, and other medicines.
+- Category selection uses the reference catalogue's existing drugClass/uses text and loads results from Room in pages of 20. It does not change commercial-name-only search matching.
+- Categories without matching source classification text may show no results; no medicine is assigned based only on guesswork. A verified category mapping/import is still needed for comprehensive coverage.
+- The product detail dialog and category navigation are implementation work on PR #4; no release has been created.

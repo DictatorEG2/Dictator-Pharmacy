@@ -25,6 +25,9 @@ abstract class MedicineDao {
     @Query("SELECT id, commercialNameEn, commercialNameAr, scientificName, manufacturer, drugClass, route, priceEgp, barcode, uses FROM medicine_reference ORDER BY commercialNameAr COLLATE NOCASE, commercialNameEn COLLATE NOCASE LIMIT :limit OFFSET :offset")
     abstract fun browseMedicineReference(limit: Int, offset: Int): Flow<List<MedicineReference>>
 
+    @Query("SELECT id, commercialNameEn, commercialNameAr, scientificName, manufacturer, drugClass, route, priceEgp, barcode, uses FROM medicine_reference WHERE (LOWER(drugClass) LIKE '%' || :category || '%' OR LOWER(uses) LIKE '%' || :category || '%') ORDER BY commercialNameAr COLLATE NOCASE LIMIT :limit OFFSET :offset")
+    abstract fun searchMedicineReferenceCategory(category: String, limit: Int = 20, offset: Int = 0): Flow<List<MedicineReference>>
+
     @Query("SELECT id, commercialNameEn, commercialNameAr, scientificName, manufacturer, drugClass, route, priceEgp, barcode, uses FROM medicine_reference WHERE LOWER(commercialNameEn) LIKE '%' || :query || '%' OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(commercialNameAr),'أ','ا'),'إ','ا'),'آ','ا'),'ٱ','ا'),'ى','ي') LIKE '%' || :query || '%'  ORDER BY commercialNameAr COLLATE NOCASE LIMIT :limit OFFSET :offset")
     abstract fun searchMedicineReference(query: String, limit: Int = 20, offset: Int = 0): Flow<List<MedicineReference>>
 

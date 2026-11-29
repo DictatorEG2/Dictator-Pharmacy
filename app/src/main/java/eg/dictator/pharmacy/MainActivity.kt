@@ -255,6 +255,28 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
     }
 }
 
+
+private data class MedicineCatalogueCategory(val label: String, val key: String)
+
+private val medicineCatalogueCategories = listOf(
+    MedicineCatalogueCategory("القلب والدم والضغط", "cardiovascular"),
+    MedicineCatalogueCategory("المخ والأعصاب", "neurological"),
+    MedicineCatalogueCategory("الجهاز الهضمي", "digestive"),
+    MedicineCatalogueCategory("السكري", "diabetes"),
+    MedicineCatalogueCategory("الربو والتنفس", "respiratory"),
+    MedicineCatalogueCategory("الحساسية", "allergy"),
+    MedicineCatalogueCategory("البرد والكحة", "cold"),
+    MedicineCatalogueCategory("المضادات الحيوية والميكروبات", "antimicrobial"),
+    MedicineCatalogueCategory("العين والأذن", "eye-ear"),
+    MedicineCatalogueCategory("الجلد والجروح", "dermatology"),
+    MedicineCatalogueCategory("المرأة والهرمونات", "women-hormones"),
+    MedicineCatalogueCategory("الكلى والمسالك", "urinary"),
+    MedicineCatalogueCategory("العظام والمفاصل", "bone"),
+    MedicineCatalogueCategory("الأورام والمناعة", "oncology-immunity"),
+    MedicineCatalogueCategory("الفيتامينات والمكملات", "vitamins"),
+    MedicineCatalogueCategory("أدوية أخرى", "other")
+)
+
 @Composable
 private fun DetailLine(label: String, value: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -275,6 +297,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var selected by remember { mutableStateOf<Medicine?>(null) }
     var selectedReference by remember { mutableStateOf<MedicineReference?>(null) }
     var selectedDetailReference by remember { mutableStateOf<MedicineReference?>(null) }
+    var selectedCatalogueCategory by remember { mutableStateOf<String?>(null) }
     val medicines by vm.medicines.collectAsState()
     val allMedicines by vm.allMedicines.collectAsState()
     val referenceMedicines by vm.referenceMedicines.collectAsState()
@@ -433,6 +456,22 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     Text("دليل الأدوية المصري", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = search, onValueChange = { search = it; vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
+                    Text("تصفح حسب القسم", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = selectedCatalogueCategory == null, onClick = { selectedCatalogueCategory = null; vm.setCategoryFilter(null) }, label = { Text("كل الأدوية") })
+                        medicineCatalogueCategories.forEach { category ->
+                            FilterChip(selected = selectedCatalogueCategory == category.key, onClick = {
+                                selectedCatalogueCategory = category.key
+                                search = ""
+                                vm.setSearchText("")
+                                vm.setCategoryFilter(category.key)
+                            }, label = { Text(category.label) })
+                        }
+                    }
+                    if (selectedCatalogueCategory != null) {
+                        Text(medicineCatalogueCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
+                    }
+                    
                     if (referenceMedicineCount == 0) {
                         Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
                     } else if (referenceMedicines.isEmpty()) {
