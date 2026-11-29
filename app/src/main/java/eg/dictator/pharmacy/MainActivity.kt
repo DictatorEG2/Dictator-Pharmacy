@@ -669,8 +669,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
             title = { Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr, modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn)
-                    Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.titleSmall)
+                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr, modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn.orEmpty())
+                    Text(reference.commercialNameEn.orEmpty(), color = Muted, style = MaterialTheme.typography.titleSmall)
                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
                     if (reference.manufacturer.isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer)
                     if (reference.drugClass.isNotBlank()) DetailLine("التصنيف", reference.drugClass.replace('.', ' '))

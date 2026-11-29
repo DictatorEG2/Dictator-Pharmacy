@@ -73,3 +73,9 @@ Last updated: 2026-11-29
 - Previous collection found only 24 product records in one search response; the API's reported total was a placeholder and is not treated as a verified catalogue count. The new run will expose request parameters so pagination/search behavior can be investigated from observed traffic rather than guessed.
 
 Last updated: 2026-11-29
+
+
+## 2026-11-29 — CI compile correction and collector diagnostics
+- The Android Actions run at the previous branch head failed in both Debug and Release Kotlin compilation at MainActivity.kt:678 because a nullable English commercial name was passed to non-null UI parameters. Corrected the detail dialog to pass an empty-string fallback; rebuild validation is pending.
+- Backend checks passed in that run. No APK or release was produced.
+- The structured pharmacy collector is running on the updated branch head; wait for its artifact and inspect the product/image counts before treating collection as complete.
