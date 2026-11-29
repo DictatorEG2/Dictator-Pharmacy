@@ -1,6 +1,7 @@
 package eg.dictator.pharmacy
 
 import android.graphics.Paint
+import android.graphics.BitmapFactory
 import android.graphics.Path
 import android.graphics.RectF
 import android.content.Context
@@ -41,10 +42,25 @@ internal fun MedicineImageWithSeal(
     searchName: String? = null
 ) {
     val appContext = LocalContext.current.applicationContext
-    var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(model) }
+    var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
     LaunchedEffect(model, searchName) {
-        resolvedModel = model
-        if (model == null && !searchName.isNullOrBlank()) {
+        // Decode bundled Android assets directly. This avoids relying on Coil's URI
+        // fetcher for file:///android_asset paths, which can leave a blank image view.
+        val assetPrefix = "file:///android_asset/"
+        resolvedModel = if (model is String && model.startsWith(assetPrefix)) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    appContext.assets.open(model.removePrefix(assetPrefix)).use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    }
+                }.getOrNull()
+            }
+        } else {
+            model
+        }
+        // If a bundled asset cannot be decoded (or no local/curated image exists),
+        // try the existing conservative online fallback instead of leaving a blank box.
+        if (resolvedModel == null && !searchName.isNullOrBlank()) {
             resolvedModel = searchCommonsPackageImage(appContext, searchName)
         }
     }
