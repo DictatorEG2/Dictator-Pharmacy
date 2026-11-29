@@ -122,7 +122,9 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q 'assets/pharmacy_site_images/'
-          IMAGE_COUNT=$(unzip -l "$APK" | grep -Ec 'assets/pharmacy_site_images/.*\.(jpg|jpeg|png)
+          IMAGE_COUNT=$(unzip -l "$APK" | grep -c 'assets/pharmacy_site_images/')
+          test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
+          sha256sum "$APK"
       - name: Upload verified signed APK for private testing
         uses: actions/upload-artifact@v4
         with:
