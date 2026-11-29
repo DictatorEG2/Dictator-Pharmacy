@@ -670,11 +670,11 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(), modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn.orEmpty())
                     Text(reference.commercialNameEn.orEmpty(), color = Muted, style = MaterialTheme.typography.titleSmall)
                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
-                    if (reference.manufacturer.isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer)
-                    if (reference.drugClass.isNotBlank()) DetailLine("التصنيف", reference.drugClass.replace('.', ' '))
-                    if (reference.route.isNotBlank()) DetailLine("الشكل أو طريقة الاستخدام", reference.route)
-                    if (reference.barcode.isNotBlank()) DetailLine("الباركود", reference.barcode)
-                    if (reference.uses.isNotBlank()) DetailLine("الاستخدامات المسجلة", reference.uses)
+                    if (reference.manufacturer.orEmpty().isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer.orEmpty())
+                    if (reference.drugClass.orEmpty().isNotBlank()) DetailLine("التصنيف", reference.drugClass.orEmpty().replace('.', ' '))
+                    if (reference.route.orEmpty().isNotBlank()) DetailLine("الشكل أو طريقة الاستخدام", reference.route.orEmpty())
+                    if (reference.barcode.orEmpty().isNotBlank()) DetailLine("الباركود", reference.barcode.orEmpty())
+                    if (reference.uses.orEmpty().isNotBlank()) DetailLine("الاستخدامات المسجلة", reference.uses.orEmpty())
                     Text("السعر المعروض مرجعي وقد يختلف عن سعر البيع الفعلي في الصيدلية.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             },
