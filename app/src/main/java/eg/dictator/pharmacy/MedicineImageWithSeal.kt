@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -39,11 +40,12 @@ internal fun MedicineImageWithSeal(
     contentScale: ContentScale = ContentScale.Fit,
     searchName: String? = null
 ) {
+    val appContext = LocalContext.current.applicationContext
     var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(model) }
     LaunchedEffect(model, searchName) {
         resolvedModel = model
         if (model == null && !searchName.isNullOrBlank()) {
-            resolvedModel = searchCommonsPackageImage(searchName)
+            resolvedModel = searchCommonsPackageImage(appContext, searchName)
         }
     }
     Box(modifier) {
@@ -114,11 +116,13 @@ internal fun MedicineImageWithSeal(
  * Only Wikimedia Commons files whose title contains the medicine's leading trade-name token
  * are accepted. Successful URLs are persisted so Coil can keep its normal disk cache/offline copy.
  */
-private suspend fun searchCommonsPackageImage(rawName: String): String? = withContext(Dispatchers.IO) {
+private suspend fun searchCommonsPackageImage(context: Context, rawName: String): String? = withContext(Dispatchers.IO) {
     val query = rawName.trim().replace(Regex("\\s+"), " ").take(100)
     if (query.length < 3) return@withContext null
     try {
         val key = query.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(70)
+        val prefs = context.getSharedPreferences("medicine_package_photo_cache", Context.MODE_PRIVATE)
+        prefs.getString(key, null)?.takeIf { it.startsWith("https://") }?.let { return@withContext it }
         val url = URL(
             "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
                 "&gsrnamespace=6&gsrlimit=12&gsrsearch=" +
@@ -142,7 +146,9 @@ private suspend fun searchCommonsPackageImage(rawName: String): String? = withCo
                 val thumb = info?.optString("thumburl").orEmpty()
                 if (thumb.startsWith("https://") && tokens.any { title.contains(it) }) thumb else null
             }.toList()
-        candidates.firstOrNull()
+        candidates.firstOrNull()?.also { imageUrl ->
+            prefs.edit().putString(key, imageUrl).apply()
+        }
     } catch (_: Exception) {
         null
     }
