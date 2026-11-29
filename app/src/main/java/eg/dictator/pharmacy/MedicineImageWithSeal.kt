@@ -138,7 +138,7 @@ private suspend fun searchCommonsPackageImage(context: Context, rawName: String)
         connection.disconnect()
         val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
             ?: return@withContext null
-        val tokens = query.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }
+        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
         val candidates = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
             .mapNotNull { page ->
                 val title = page.optString("title").lowercase()
