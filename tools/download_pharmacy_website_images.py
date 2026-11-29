@@ -129,9 +129,101 @@ async def main():
             except Exception as exc: print(f"[skip] {url}: {exc}",flush=True)
         if api_tasks: await asyncio.gather(*api_tasks,return_exceptions=True)
 
-        products={}
+        # Fetch the complete catalogue through the site's own product-search API.
+        # The HTML crawl alone only discovers links; it does not paginate product results.
+        categories = []
         for record in api_records:
-            if record["status"]==200 and urlparse(record["url"]).netloc==API_HOST: find_products(record["data"],products)
+            if record["status"] == 200 and record["url"].endswith("/api/customer/home/categories"):
+                payload = record["data"].get("data", [])
+                if isinstance(payload, list): categories = payload
+        if not categories:
+            raise RuntimeError("The pharmacy category API returned no category tree; refusing to publish a partial catalogue.")
+
+        base_payload = None
+        for record in api_records:
+            if record["status"] == 200 and "/api/customer/products/search" in record["url"] and record.get("post_data"):
+                try: base_payload = json.loads(record["post_data"]); break
+                except Exception: pass
+        if not base_payload:
+            raise RuntimeError("Could not recover the site's product-search request format.")
+
+        products = {}
+        product_sources = {}
+        request_count = 0
+        async def fetch_product_pages(label, overrides):
+            nonlocal request_count
+            page_number = 1
+            previous_page_ids = None
+            while page_number <= 1000:
+                payload = dict(base_payload)
+                payload.update(overrides)
+                payload["page"] = page_number
+                payload["page_size"] = "100"
+                try:
+                    result = await page.evaluate("""async ({endpoint, payload}) => {
+                      const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: {'Content-Type':'application/json','Accept':'application/json'},
+                        body: JSON.stringify(payload),
+                        credentials: 'omit'
+                      });
+                      const body = await response.text();
+                      let data; try { data = JSON.parse(body); } catch (_) { data = {raw:body.slice(0,500)}; }
+                      return {status:response.status, data};
+                    }""", {"endpoint": f"https://{API_HOST}/api/customer/products/search?enable_search_side_filters=1", "payload": payload})
+                    request_count += 1
+                    if result["status"] != 200:
+                        print(f"[api-skip] {label} page={page_number} status={result['status']}", flush=True)
+                        break
+                    data = result["data"].get("data", {})
+                    batch = data.get("products", []) if isinstance(data, dict) else []
+                    if not isinstance(batch, list) or not batch:
+                        print(f"[api-end] {label} page={page_number} empty", flush=True)
+                        break
+                    ids = [str(x.get("id")) for x in batch if isinstance(x, dict) and x.get("id") is not None]
+                    page_ids = tuple(ids)
+                    if page_ids == previous_page_ids:
+                        print(f"[api-stop] {label} page={page_number} repeated page", flush=True)
+                        break
+                    previous_page_ids = page_ids
+                    added = 0
+                    for item in batch:
+                        if not isinstance(item, dict) or item.get("id") is None: continue
+                        pid = str(item["id"])
+                        if pid not in products: added += 1
+                        products[pid] = item
+                        product_sources.setdefault(pid, set()).add(label)
+                    print(f"[api-page] {label} page={page_number} rows={len(batch)} new={added} unique={len(products)}", flush=True)
+                    if len(batch) < 100: break
+                    page_number += 1
+                except Exception as exc:
+                    print(f"[api-error] {label} page={page_number}: {type(exc).__name__}: {exc}", flush=True)
+                    break
+
+        # Query every top-level category, then each group and subcategory explicitly.
+        # This catches catalogues where the root listing omits nested products.
+        for category in categories:
+            if not isinstance(category, dict) or not category.get("slug"): continue
+            cat_slug = category["slug"]
+            await fetch_product_pages(f"category:{cat_slug}", {"category_slug":cat_slug, "category_id":str(category.get("id") or "")})
+            for group in category.get("groups") or []:
+                if not isinstance(group, dict) or not group.get("slug"): continue
+                group_slug = group["slug"]
+                await fetch_product_pages(f"group:{group_slug}", {
+                    "category_slug":cat_slug, "category_id":str(category.get("id") or ""),
+                    "group_slugs":[group_slug], "group_id":[str(group.get("id") or "")]
+                })
+                for sub in group.get("sub_categories") or []:
+                    if not isinstance(sub, dict) or not sub.get("slug"): continue
+                    sub_slug = sub["slug"]
+                    await fetch_product_pages(f"subcategory:{sub_slug}", {
+                        "category_slug":cat_slug, "category_id":str(category.get("id") or ""),
+                        "group_slugs":[group_slug], "group_id":[str(group.get("id") or "")],
+                        "sub_categories_slugs":[sub_slug], "sub_categories":[str(sub.get("id") or "")]
+                    })
+
+        # Export the source taxonomy as-is for the app's category navigation.
+        (OUT/"categories.json").write_text(json.dumps(categories,ensure_ascii=False,indent=2),encoding="utf-8")
         product_rows=[]; product_image_rows=[]
         with (OUT/"products.jsonl").open("w",encoding="utf-8") as jf:
           for pid,prod in products.items():
@@ -144,14 +236,15 @@ async def main():
               "brand_en":(prod.get("brand") or {}).get("name"),"brand_ar":(prod.get("brand") or {}).get("name_ar"),
               "price":prod.get("price"),"discount_price":prod.get("discount_price"),
               "in_stock":prod.get("in_stock"),"slug":prod.get("slug"),"share_link":prod.get("share_link"),
-              "image_candidates":image_urls(prod),"review_status":"UNVERIFIED_EXACT_PACKAGE_MATCH"}
-            jf.write(json.dumps(pdt,ensure_ascii=False)+"\n"); product_rows.append(pdt)
+              "image_candidates":image_urls(prod),"source_filters":sorted(product_sources.get(pid,[])),
+              "review_status":"UNVERIFIED_EXACT_PACKAGE_MATCH"}
+            jf.write(json.dumps(pdt,ensure_ascii=False)+"\\n"); product_rows.append(pdt)
             for index,src in enumerate(pdt["image_candidates"],1):
               target=PRODUCT_IMG_DIR/(slug(pdt["name"] or pid)+"-"+safe(pid)+"-"+str(index)+".jpg")
               ok,detail=await download_image(context.request,src,BASE,target)
               product_image_rows.append({"product_id":pid,"name_en":pdt["name_en"],"name_ar":pdt["name_ar"],
                 "brand_en":pdt["brand_en"],"category_en":pdt["category_en"],"price":pdt["price"],
-                "source_url":src,"file":str(target) if ok else "","download_status":detail if ok else detail,
+                "source_url":src,"file":str(target) if ok else "","download_status":detail,
                 "review_status":pdt["review_status"]})
               if ok: print(f"[product-image] {pid} {target}",flush=True)
         await browser.close()
@@ -170,7 +263,7 @@ async def main():
       "unique_product_records":len(products),"product_image_candidates":len(product_image_rows),
       "product_images_downloaded":sum(1 for x in product_image_rows if x["file"]),
       "page_images_saved":len(page_rows),"api_request_details":"method and POST body captured; auth headers/cookies excluded.",
-      "warning":"All products/images are unverified candidates. Confirm commercial name, strength, form, pack size and manufacturer before app mapping."}
+      "warning":"Pagination stops only on empty/short pages or repeated page IDs. All products/images are unverified candidates. Confirm commercial name, strength, form, pack size and manufacturer before app mapping."}
     (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
 
