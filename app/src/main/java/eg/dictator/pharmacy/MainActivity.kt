@@ -450,7 +450,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!packageImage.isNullOrBlank()) {
-                                    MedicineImageWithSeal(model = packageImage, contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr, modifier = Modifier.size(68.dp), contentScale = ContentScale.Fit)
+                                    MedicineImageWithSeal(model = packageImage, contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr, modifier = Modifier.size(68.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn)
                                 } else {
                                     Surface(modifier = Modifier.size(68.dp), color = Color(0xFFE9EEF0), shape = RoundedCornerShape(10.dp)) {
                                         Box(contentAlignment = Alignment.Center) {
