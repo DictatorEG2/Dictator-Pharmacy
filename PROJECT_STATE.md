@@ -85,3 +85,12 @@ Last updated: 2026-11-29
 - Android build run `46303213137` failed in both Debug and Release compilation at `MainActivity.kt:678`: nullable `commercialNameEn` used as the fallback for `ifBlank`.
 - Next fix: normalize that fallback with `orEmpty()`; rerun Android CI and verify both APK artifacts before considering a build ready.
 - Reference photo download step completed successfully for all 83 approved exact-match CC BY 4.0 package-photo mappings; the build did not complete, so no APK is available from this run.
+
+## 2026-11-29 — second nullable-name compile correction
+- The latest Android CI run `46303582370` confirmed that the first correction was incomplete: `commercialNameAr` itself is nullable, so calling `ifBlank` directly still failed in both Debug and Release builds.
+- Updated the detail-dialog title fallback to `commercialNameAr.orEmpty().ifBlank { commercialNameEn.orEmpty() }`.
+- The 83 approved CC BY 4.0 package photos downloaded and passed manifest/file validation in both CI build jobs; Kotlin compilation failed afterward, so no APK was produced by run `46303582370`.
+- Backend checks passed. The corrected commit is `dd13012fa07be554589e070128313075637a93c4`; a fresh Android CI run must verify Debug and signed Release before any APK is shared.
+- The structured pharmacy website collector remains in progress; its product/image artifact is not yet available.
+
+Last updated: 2026-11-29
