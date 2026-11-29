@@ -247,8 +247,7 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
                     modifier = Modifier.fillMaxWidth(), enabled = !loading,
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson)
                 ) {
-                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF172B36), strokeWidth = 2.dp)
-                    else Text("إنشاء الصيدلية كمدير")
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF172B36), strokeWidth = 2.dp)                    else Text("إنشاء الصيدلية كمدير")
                 }
                 Text("بإنشاء الصيدلية يصبح هذا الجهاز مديرًا. لا تشارك رمز الجهاز مع أي شخص.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
@@ -497,8 +496,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                             ?: MedicinePackageImages.forReference(context, reference)
                         Card(onClick = { selectedDetailReference = reference }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                MedicineImageWithSeal(
-                                    model = packageImage,
+                                MedicineImageWithSeal(                                    model = packageImage,
                                     contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr,
                                     modifier = Modifier.size(68.dp),
                                     contentScale = ContentScale.Fit,
@@ -666,7 +664,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         val detailImage = MedicinePackageImages.forReference(context, reference)
         AlertDialog(
             onDismissRequest = { selectedDetailReference = null },
-            title = { Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
+            title = { Text(reference.commercialNameAr.orEmpty().ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr, modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn.orEmpty())
@@ -709,4 +707,3 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         )
     }
 }
-
