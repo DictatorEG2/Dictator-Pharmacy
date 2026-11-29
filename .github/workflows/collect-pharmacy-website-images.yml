@@ -1,0 +1,61 @@
+name: Collect pharmacy website product images
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_url:
+        description: "Starting category URL on alabdellatif-tarshouby.com"
+        required: true
+        default: "https://alabdellatif-tarshouby.com/en/product/medications"
+  push:
+    branches:
+      - feature/name-only-medicine-catalogue
+    paths:
+      - ".github/workflows/collect-pharmacy-website-images.yml"
+      - "tools/download_pharmacy_website_images.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pharmacy-website-image-collection
+  cancel-in-progress: true
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and image processing
+        run: |
+          python -m pip install --disable-pip-version-check playwright pillow
+          python -m playwright install --with-deps chromium
+
+      - name: Browse pharmacy categories and collect images/API data
+        env:
+          PHARMACY_START_URL: ${{ github.event.inputs.start_url || 'https://alabdellatif-tarshouby.com/en/product/medications' }}
+        run: python tools/download_pharmacy_website_images.py
+
+      - name: Package collected assets
+        if: always()
+        run: |
+          if [ -d pharmacy_assets ]; then
+            zip -qr pharmacy-website-assets.zip pharmacy_assets
+          fi
+
+      - name: Upload collection artifact
+        if: always() && hashFiles('pharmacy-website-assets.zip') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pharmacy-website-images-and-api
+          path: pharmacy-website-assets.zip
+          if-no-files-found: error
+          retention-days: 14

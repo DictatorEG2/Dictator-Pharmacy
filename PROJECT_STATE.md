@@ -38,3 +38,82 @@ Last updated: 2026-11-29
 - Lookup order: exact local CC BY package photo → existing exact brand/strength mappings → online Commons title match → no-image placeholder.
 - No APK was manually built or published, and no GitHub Release was created. Push workflows may run their existing automated checks.
 - Limitation: online fallback is lazy and triggered as each medicine appears in search/stock/add screens; it does not bulk-download every one of the 27K catalogue records in the background. A title match is a candidate visual, not proof of exact pack size/manufacturer; the app must retain a neutral fallback when no relevant file is found.
+
+
+
+## 2026-11-29 — name-only medicine catalogue search
+- Catalogue search matches commercial medicine names in Arabic or English only; scientific/active ingredient, manufacturer, barcode, and uses are not search keys.
+- Removed scientific name, drug-class, and use snippets from medicine catalogue cards so the browse view is product-name-led.
+- Kept reference fields in the data model for a future dedicated product-details page; they are not deleted from stored records.
+- Next UI phase: product detail page inspired by Al-Abdellatif Tarshouby (large package image, product name, price, pack/form/strength and product metadata), then expandable catalogue categories. Image acquisition remains a separate batch task; no claim that all catalogue products have photos.
+
+
+## 2026-11-29 — expandable medicine catalogue categories
+- Added an expandable, horizontally browsable medicine-category selector inspired by Al-Abdellatif Altarshouby Pharmacy's medication taxonomy.
+- Initial categories include cardiovascular/blood/pressure, neurological, digestive, diabetes, respiratory/asthma, allergy, cold/cough, antimicrobials, eye/ear, dermatology, women's health/hormones, urinary, bone/joints, oncology/immunity, vitamins/supplements, and other medicines.
+- Category selection uses the reference catalogue's existing drugClass/uses text and loads results from Room in pages of 20. It does not change commercial-name-only search matching.
+- Categories without matching source classification text may show no results; no medicine is assigned based only on guesswork. A verified category mapping/import is still needed for comprehensive coverage.
+- The product detail dialog and category navigation are implementation work on PR #4; no release has been created.
+
+
+## 2026-11-29 — pharmacy website image/API collector
+- Added `.github/workflows/collect-pharmacy-website-images.yml`, a manually runnable GitHub Actions workflow that installs Playwright Chromium on an Ubuntu runner; no local Android/Termux setup is needed.
+- Added `tools/download_pharmacy_website_images.py` to browse the pharmacy's English medication category route, scroll/load more, follow category links (up to 60 pages), download valid image files into category folders, and record image metadata in `pharmacy_assets/images.csv`.
+- JSON responses from fetch/XHR requests are saved to `pharmacy_assets/api_dump.jsonl`; a summary is written to `pharmacy_assets/summary.json`; the workflow uploads a ZIP/artifact.
+- This collector is for acquisition and review only. It does not add any downloaded photo to Android assets or approve product mappings. Each package must be checked for commercial name, strength, dosage form, pack size, and manufacturer before app integration.
+- The workflow is configured for manual dispatch and also runs on a push that changes the collector or workflow. The initial push will trigger the first collection attempt; inspect its Actions run and artifact before claiming success.
+
+
+
+## 2026-11-29 — structured pharmacy API product extraction (next collection run)
+- Improved the collector to preserve safe request diagnostics (HTTP method and POST body) while deliberately excluding cookies and authorization headers.
+- Extracts unique product records from successful API JSON responses into `products.jsonl` and `products.csv`, including Arabic/English commercial names, brand, category, price, stock state, product ID, and exact product image candidates.
+- Downloads product-linked CDN image candidates into `pharmacy_assets/product_images/` and writes a per-image audit CSV; page-level decorative/ambiguous images are kept separate under `images/`.
+- Deduplicates API products by product ID and image URLs per product. No candidate is automatically approved or copied into Android assets.
+- Previous collection found only 24 product records in one search response; the API's reported total was a placeholder and is not treated as a verified catalogue count. The new run will expose request parameters so pagination/search behavior can be investigated from observed traffic rather than guessed.
+
+Last updated: 2026-11-29
+
+
+## 2026-11-29 — CI compile correction and collector diagnostics
+- The Android Actions run at the previous branch head failed in both Debug and Release Kotlin compilation at MainActivity.kt:678 because a nullable English commercial name was passed to non-null UI parameters. Corrected the detail dialog to pass an empty-string fallback; rebuild validation is pending.
+- Backend checks passed in that run. No APK or release was produced.
+- The structured pharmacy collector is running on the updated branch head; wait for its artifact and inspect the product/image counts before treating collection as complete.
+
+
+## Build follow-up — 2026-11-29
+- Android build run `46303213137` failed in both Debug and Release compilation at `MainActivity.kt:678`: nullable `commercialNameEn` used as the fallback for `ifBlank`.
+- Next fix: normalize that fallback with `orEmpty()`; rerun Android CI and verify both APK artifacts before considering a build ready.
+- Reference photo download step completed successfully for all 83 approved exact-match CC BY 4.0 package-photo mappings; the build did not complete, so no APK is available from this run.
+
+## 2026-11-29 — second nullable-name compile correction
+- The latest Android CI run `46303582370` confirmed that the first correction was incomplete: `commercialNameAr` itself is nullable, so calling `ifBlank` directly still failed in both Debug and Release builds.
+- Updated the detail-dialog title fallback to `commercialNameAr.orEmpty().ifBlank { commercialNameEn.orEmpty() }`.
+- The 83 approved CC BY 4.0 package photos downloaded and passed manifest/file validation in both CI build jobs; Kotlin compilation failed afterward, so no APK was produced by run `46303582370`.
+- Backend checks passed. The corrected commit is `dd13012fa07be554589e070128313075637a93c4`; a fresh Android CI run must verify Debug and signed Release before any APK is shared.
+- The structured pharmacy website collector remains in progress; its product/image artifact is not yet available.
+
+Last updated: 2026-11-29
+
+
+## 2026-11-29 — full pharmacy taxonomy and paginated catalogue collection
+- Root cause confirmed from the captured API traffic: the previous collector visited category URLs but only parsed the first product-search response (24 products, page_size=24). It did not request subsequent pages or query each category/group/subcategory.
+- The category API response contains the original Arabic/English category tree, including 10 top-level departments and nested groups/subcategories (for example pain/fever/inflammation, cough/cold, heart/blood/hypertension, diabetes, and other departments).
+- Updated `tools/download_pharmacy_website_images.py` to reuse the observed product-search request schema and query every top-level category, each group, and each subcategory; requests use page_size=100 and continue page-by-page until an empty/short page or repeated page IDs, rather than trusting the API's placeholder total=999999.
+- Product records are deduplicated by product ID while retaining the category/group/subcategory filters that surfaced each product. The original category tree is exported to `categories.json`; product records, image candidates, and CSV audit exports remain separate.
+- Images remain unverified candidates. No website photo is auto-approved or mapped to a medicine without exact package identity review (commercial name, strength, form, pack size, manufacturer).
+- Commit: `91b1238e67418d36e3fcf3f3d2923903a766bbab`. Android CI was triggered by the PR update; inspect its status separately. The collector workflow should trigger from the collector-script push; inspect its actual run and artifact before reporting catalogue totals.
+
+
+## 2026-11-29 — pagination guard refinement
+- Tightened the new API pagination loop: it no longer stops merely because a response contains fewer than 100 rows, since the server may cap page_size. It now continues until the API returns an empty page or the same page IDs repeat, with a 1,000-page safety ceiling per filter.
+- Collector script refinement commit: `e47e314883e6e759822708d4839f735d2517379d`. The earlier collector run is superseded by the concurrency-cancelled rerun on this commit; use only the latest completed run/artifact for counts.
+
+## 2026-11-29 — approved Dictator pharmacy watermark on medicine photos
+- Corrected the medicine-image overlay to match the supplied approved sample mark: circular double blue ring, curved “Ahmed Fouly”, pharmacy bowl-and-serpent emblem, stars, “pharmacy &”, and crimson “Dictator_EG”.
+- The mark is rendered as a translucent overlay at image-display time on the existing medicine image component; source package images are not edited or overwritten.
+- Manufacturer/product branding printed on the medicine packaging is preserved. The overlay is centered and scaled to remain visible on small catalogue thumbnails as well as the detail image.
+- No app layout, catalogue behavior, inventory behavior, or data model was intentionally changed for this watermark task.
+- Latest build failure at commit 7935614 was a nullable commercialNameAr passed to the detail-image content description; normalized it with orEmpty().
+- Watermark implementation commit: 48fee4e. Nullable-description build fix commit: 0c1c549. Fresh Android CI validation is pending; no APK should be considered ready until both debug and signed release jobs pass.
+- The full pharmacy-site collector run 46306761845 was still running at last check; its artifact and category/product/image counts must be inspected before claiming collection success.

@@ -72,55 +72,87 @@ internal fun MedicineImageWithSeal(
             contentScale = contentScale
         )
         Canvas(Modifier.fillMaxSize()) {
-            val diameter = size.minDimension * 0.34f
-            if (diameter < 24.dp.toPx()) return@Canvas
-            val padding = size.minDimension * 0.035f
-            val left = size.width - diameter - padding
-            val top = size.height - diameter - padding
-            val rect = RectF(left, top, left + diameter, top + diameter)
-            val cx = rect.centerX()
-            val cy = rect.centerY()
-            val navy = android.graphics.Color.argb(190, 18, 43, 62)
-            val crimson = android.graphics.Color.argb(190, 145, 28, 55)
-            val gold = android.graphics.Color.argb(205, 205, 170, 105)
+            // The pharmacy mark is a translucent overlay; the original medicine
+            // packaging and manufacturer marks remain completely untouched.
+            val diameter = size.minDimension * 0.46f
+            if (diameter < 14.dp.toPx()) return@Canvas
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val radius = diameter * 0.48f
+            val ring = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val blue = android.graphics.Color.argb(92, 28, 93, 151)
+                val crimson = android.graphics.Color.argb(112, 116, 35, 104)
+                val pale = android.graphics.Color.argb(78, 255, 255, 255)
+                val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = blue
                     style = Paint.Style.STROKE
-                    strokeWidth = diameter * 0.035f
-                    color = navy
+                    strokeWidth = diameter * 0.018f
                 }
-                native.drawCircle(cx, cy, diameter * 0.47f, paint)
-                paint.strokeWidth = diameter * 0.018f
-                paint.color = gold
-                native.drawCircle(cx, cy, diameter * 0.405f, paint)
+                native.drawCircle(cx, cy, radius, outer)
+                outer.strokeWidth = diameter * 0.009f
+                native.drawCircle(cx, cy, radius * 0.91f, outer)
 
-                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = navy
+                val upper = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = blue
                     textSize = diameter * 0.105f
-                    typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
                     textAlign = Paint.Align.CENTER
-                    style = Paint.Style.FILL
                 }
-                val topPath = Path().apply {
-                    addArc(RectF(cx - diameter * 0.36f, cy - diameter * 0.36f, cx + diameter * 0.36f, cy + diameter * 0.36f), 205f, 130f)
+                val upperPath = Path().apply {
+                    addArc(RectF(cx - radius * 0.79f, cy - radius * 0.79f, cx + radius * 0.79f, cy + radius * 0.79f), 205f, 130f)
                 }
-                native.drawTextOnPath("AHMED FOULY PHARMACY", topPath, 0f, 0f, textPaint)
+                native.drawTextOnPath("Ahmed Fouly", upperPath, 0f, 0f, upper)
 
-                val bottomPaint = Paint(textPaint).apply { color = crimson; textSize = diameter * 0.095f }
+                val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = blue
+                    textSize = diameter * 0.12f
+                    textAlign = Paint.Align.CENTER
+                }
+                native.drawText("★", cx - radius * 0.72f, cy + diameter * 0.05f, starPaint)
+                native.drawText("★", cx + radius * 0.72f, cy + diameter * 0.05f, starPaint)
+
+                // Simplified bowl-and-serpent pharmacy emblem matching the approved mark.
+                val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = blue
+                    style = Paint.Style.STROKE
+                    strokeWidth = diameter * 0.045f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                val bowl = Path().apply {
+                    moveTo(cx - diameter * 0.25f, cy - diameter * 0.02f)
+                    lineTo(cx + diameter * 0.25f, cy - diameter * 0.02f)
+                    lineTo(cx + diameter * 0.17f, cy + diameter * 0.13f)
+                    lineTo(cx - diameter * 0.17f, cy + diameter * 0.13f)
+                    close()
+                }
+                native.drawPath(bowl, iconPaint)
+                val snake = Path().apply {
+                    moveTo(cx, cy + diameter * 0.13f)
+                    cubicTo(cx - diameter * 0.17f, cy - diameter * 0.02f, cx + diameter * 0.20f, cy - diameter * 0.12f, cx + diameter * 0.06f, cy - diameter * 0.27f)
+                    cubicTo(cx - diameter * 0.02f, cy - diameter * 0.35f, cx - diameter * 0.14f, cy - diameter * 0.29f, cx - diameter * 0.10f, cy - diameter * 0.20f)
+                }
+                native.drawPath(snake, iconPaint)
+                native.drawCircle(cx + diameter * 0.06f, cy - diameter * 0.29f, diameter * 0.025f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue })
+
+                val pharmacy = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = blue
+                    textSize = diameter * 0.105f
+                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+                native.drawText("pharmacy &", cx, cy + diameter * 0.29f, pharmacy)
+
                 val bottomPath = Path().apply {
-                    addArc(RectF(cx - diameter * 0.36f, cy - diameter * 0.36f, cx + diameter * 0.36f, cy + diameter * 0.36f), 48f, 84f)
+                    addArc(RectF(cx - radius * 0.78f, cy - radius * 0.78f, cx + radius * 0.78f, cy + radius * 0.78f), 48f, 84f)
                 }
-                native.drawTextOnPath("Dictator_EG", bottomPath, 0f, 0f, bottomPaint)
-
-                val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val dictator = Paint(pharmacy).apply {
                     color = crimson
-                    style = Paint.Style.FILL
+                    textSize = diameter * 0.115f
                 }
-                val arm = diameter * 0.105f
-                val thick = diameter * 0.065f
-                native.drawRoundRect(cx - thick / 2f, cy - arm, cx + thick / 2f, cy + arm, thick / 5f, thick / 5f, crossPaint)
-                native.drawRoundRect(cx - arm, cy - thick / 2f, cx + arm, cy + thick / 2f, thick / 5f, thick / 5f, crossPaint)
+                native.drawTextOnPath("Dictator_EG", bottomPath, 0f, 0f, dictator)
             }
         }
     }

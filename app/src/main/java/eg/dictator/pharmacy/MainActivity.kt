@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -246,12 +247,40 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
                     modifier = Modifier.fillMaxWidth(), enabled = !loading,
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson)
                 ) {
-                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF172B36), strokeWidth = 2.dp)
-                    else Text("إنشاء الصيدلية كمدير")
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF172B36), strokeWidth = 2.dp)                    else Text("إنشاء الصيدلية كمدير")
                 }
                 Text("بإنشاء الصيدلية يصبح هذا الجهاز مديرًا. لا تشارك رمز الجهاز مع أي شخص.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+
+private data class MedicineCatalogueCategory(val label: String, val key: String)
+
+private val medicineCatalogueCategories = listOf(
+    MedicineCatalogueCategory("القلب والدم والضغط", "cardiovascular"),
+    MedicineCatalogueCategory("المخ والأعصاب", "neurological"),
+    MedicineCatalogueCategory("الجهاز الهضمي", "digestive"),
+    MedicineCatalogueCategory("السكري", "diabetes"),
+    MedicineCatalogueCategory("الربو والتنفس", "respiratory"),
+    MedicineCatalogueCategory("الحساسية", "allergy"),
+    MedicineCatalogueCategory("البرد والكحة", "cold"),
+    MedicineCatalogueCategory("المضادات الحيوية والميكروبات", "antimicrobial"),
+    MedicineCatalogueCategory("العين والأذن", "eye"),
+    MedicineCatalogueCategory("الجلد والجروح", "dermatology"),
+    MedicineCatalogueCategory("المرأة والهرمونات", "women"),
+    MedicineCatalogueCategory("الكلى والمسالك", "urinary"),
+    MedicineCatalogueCategory("العظام والمفاصل", "bone"),
+    MedicineCatalogueCategory("الأورام والمناعة", "oncology"),
+    MedicineCatalogueCategory("الفيتامينات والمكملات", "vitamins"),
+)
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text(value, color = Color(0xFF172B36), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -266,6 +295,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var showManager by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Medicine?>(null) }
     var selectedReference by remember { mutableStateOf<MedicineReference?>(null) }
+    var selectedDetailReference by remember { mutableStateOf<MedicineReference?>(null) }
+    var selectedCatalogueCategory by remember { mutableStateOf<String?>(null) }
     val medicines by vm.medicines.collectAsState()
     val allMedicines by vm.allMedicines.collectAsState()
     val referenceMedicines by vm.referenceMedicines.collectAsState()
@@ -423,11 +454,27 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 1 -> {
                     Text("دليل الأدوية المصري", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = search, onValueChange = { search = it; vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم الدواء بالعربي أو English أو المادة الفعالة أو الباركود") }, singleLine = true)
+                    OutlinedTextField(value = search, onValueChange = { search = it; selectedCatalogueCategory = null; vm.setCategoryFilter(null); vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
+                    Text("تصفح حسب القسم", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = selectedCatalogueCategory == null, onClick = { selectedCatalogueCategory = null; vm.setCategoryFilter(null) }, label = { Text("كل الأدوية") })
+                        medicineCatalogueCategories.forEach { category ->
+                            FilterChip(selected = selectedCatalogueCategory == category.key, onClick = {
+                                selectedCatalogueCategory = category.key
+                                search = ""
+                                vm.setSearchText("")
+                                vm.setCategoryFilter(category.key)
+                            }, label = { Text(category.label) })
+                        }
+                    }
+                    if (selectedCatalogueCategory != null) {
+                        Text(medicineCatalogueCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
+                    }
+                    
                     if (referenceMedicineCount == 0) {
                         Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
                     } else if (referenceMedicines.isEmpty()) {
-                        Text(if (search.isBlank()) "جارٍ تحميل الأدوية..." else "لا توجد نتائج مطابقة. جرّب الاسم التجاري أو المادة الفعالة.", color = Muted)
+                        Text(if (search.isBlank()) "جارٍ تحميل الأدوية..." else "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية.", color = Muted)
                     }
                     referenceMedicines.forEach { reference ->
                         val normalizedAr = normalizeMedicineQuery(reference.commercialNameAr)
@@ -447,10 +494,9 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                         }
                         val packageImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
                             ?: MedicinePackageImages.forReference(context, reference)
-                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                        Card(onClick = { selectedDetailReference = reference }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                MedicineImageWithSeal(
-                                    model = packageImage,
+                                MedicineImageWithSeal(                                    model = packageImage,
                                     contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr,
                                     modifier = Modifier.size(68.dp),
                                     contentScale = ContentScale.Fit,
@@ -460,14 +506,11 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                                     Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    if (reference.scientificName.isNotBlank()) Text(reference.scientificName, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     if (MedicinePackageImages.isDatasetImage(packageImage)) {
                                         Text("مصدر الصورة: Abdelmaksoud et al. (2022) • CC BY 4.0", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, style = MaterialTheme.typography.labelMedium)
-                                    if (reference.drugClass.isNotBlank()) Text(reference.drugClass.replace('.', ' '), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    if (reference.uses.isNotBlank()) Text(reference.uses, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     if (existingMedicine != null) Text("في مخزون الصيدلية: " + existingMedicine.quantity, color = Blue, style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (existingMedicine == null && session.role == "manager") {
@@ -617,8 +660,31 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         onComplete = { lines, discountPercent, callback -> vm.completeSale(lines, discountPercent, callback) }
     )
 
+    selectedDetailReference?.let { reference ->
+        val detailImage = MedicinePackageImages.forReference(context, reference)
+        AlertDialog(
+            onDismissRequest = { selectedDetailReference = null },
+            title = { Text(reference.commercialNameAr.orEmpty().ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(), modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn.orEmpty())
+                    Text(reference.commercialNameEn.orEmpty(), color = Muted, style = MaterialTheme.typography.titleSmall)
+                    Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
+                    if (reference.manufacturer.orEmpty().isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer.orEmpty())
+                    if (reference.drugClass.orEmpty().isNotBlank()) DetailLine("التصنيف", reference.drugClass.orEmpty().replace('.', ' '))
+                    if (reference.route.orEmpty().isNotBlank()) DetailLine("الشكل أو طريقة الاستخدام", reference.route.orEmpty())
+                    if (reference.barcode.orEmpty().isNotBlank()) DetailLine("الباركود", reference.barcode.orEmpty())
+                    if (reference.uses.orEmpty().isNotBlank()) DetailLine("الاستخدامات المسجلة", reference.uses.orEmpty())
+                    Text("السعر المعروض مرجعي وقد يختلف عن سعر البيع الفعلي في الصيدلية.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedDetailReference = null }) { Text("إغلاق") } },
+            dismissButton = { if (session.role == "manager") TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") } }
+        )
+    }
+
     if (showAdd && session.role == "manager") AddMedicineDialog(
-        initialName = selectedReference?.let { if (it.commercialNameAr.isNotBlank() && it.commercialNameEn.isNotBlank()) it.commercialNameAr + " / " + it.commercialNameEn else it.commercialNameAr.ifBlank { it.commercialNameEn } } ?: "",
+        initialName = selectedReference?.let { reference -> val nameAr = reference.commercialNameAr.orEmpty(); val nameEn = reference.commercialNameEn.orEmpty(); if (nameAr.isNotBlank() && nameEn.isNotBlank()) "$nameAr / $nameEn" else nameAr.ifBlank { nameEn } } ?: "",
         initialCategory = selectedReference?.drugClass ?: "",
         initialPrice = selectedReference?.priceEgp?.toString() ?: "",
         initialImageUri = selectedReference?.let { MedicinePackageImages.forReference(context, it) },
@@ -641,4 +707,3 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         )
     }
 }
-
