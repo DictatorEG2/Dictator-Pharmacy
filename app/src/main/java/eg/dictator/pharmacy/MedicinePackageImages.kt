@@ -91,6 +91,19 @@ internal object MedicinePackageImages {
             },
             "https://sedicopharma.com/_next/image?q=75&url=https%3A%2F%2Fcontrol-panel.sedicopharma.com%2Fuploads%2Fproducts%2Fen%2F1700745535.viscralgine-amp-En.png&w=640"
         ),
+        // Official EIPICO manufacturer pack image for Cetal 1000 mg tablets.
+        // This mapping is restricted to the 1000 mg / 15-tablet pack.
+        Match(
+            setOf("cetal", "سيتال"),
+            "",
+            { name ->
+                (name.contains("1000") || name.contains("١٠٠٠")) &&
+                    (name.contains("15") || name.contains("١٥")) &&
+                    (name.contains("tab") || name.contains("tablet") ||
+                        name.contains("قرص") || name.contains("اقراص") || name.contains("أقراص"))
+            },
+            "https://www.eipico.com.eg/DataImages/PRDS/Product_SmallImage455.png"
+        ),
         Match(
             setOf("toco", "توكو"),
             "",
