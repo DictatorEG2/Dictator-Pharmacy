@@ -106,3 +106,22 @@ The strict brand-prefix comparison workflow returned:
 The earlier fuzzy-score distribution recorded above was an exploratory ranking only and is superseded by this stricter brand-prefix report. Neither report is a count of photos currently displayed in the app.
 
 The sample-extraction workflow is currently attempting to download two representative images per product folder, plus the dataset's `drug list.xlsx`, and create contact sheets for visual review. No images from this dataset have yet been committed or mapped into the app.
+
+
+## Exact-match package photos bundled in the Android app — 2026-11-29
+
+The Android build now downloads and bundles **83 package photos** from the public dataset
+**Mobile-Captured Pharmaceutical Medication Packages** (Abdelmaksoud, Gadallah & Asad, 2022),
+Mendeley Data V1, DOI [10.17632/bjy2svvmn8.1](https://data.mendeley.com/datasets/bjy2svvmn8/1),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Each photo is connected to a specific Egyptian catalogue record by its exact catalogue record ID
+and English commercial name. The build verifier rejects missing IDs, changed catalogue names,
+or missing image files. The other candidate package labels remain unmapped until an exact
+catalogue match is established; no ingredient-only or fuzzy-name assignment is allowed.
+
+The build resizes selected photos to a maximum dimension of 850 pixels and recompresses them as
+JPEG. They are bundled as Android assets, so the mapped photos are available offline after
+installation. The app renders the circular pharmacy seal as a separate overlay; it does not
+overwrite the downloaded source photo. The app also displays a short visible CC BY attribution
+beside mapped package images.
