@@ -423,11 +423,11 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 1 -> {
                     Text("دليل الأدوية المصري", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = search, onValueChange = { search = it; vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم الدواء بالعربي أو English أو المادة الفعالة أو الباركود") }, singleLine = true)
+                    OutlinedTextField(value = search, onValueChange = { search = it; vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
                     if (referenceMedicineCount == 0) {
                         Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
                     } else if (referenceMedicines.isEmpty()) {
-                        Text(if (search.isBlank()) "جارٍ تحميل الأدوية..." else "لا توجد نتائج مطابقة. جرّب الاسم التجاري أو المادة الفعالة.", color = Muted)
+                        Text(if (search.isBlank()) "جارٍ تحميل الأدوية..." else "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية.", color = Muted)
                     }
                     referenceMedicines.forEach { reference ->
                         val normalizedAr = normalizeMedicineQuery(reference.commercialNameAr)
@@ -460,14 +460,11 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                                     Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    if (reference.scientificName.isNotBlank()) Text(reference.scientificName, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     if (MedicinePackageImages.isDatasetImage(packageImage)) {
                                         Text("مصدر الصورة: Abdelmaksoud et al. (2022) • CC BY 4.0", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, style = MaterialTheme.typography.labelMedium)
-                                    if (reference.drugClass.isNotBlank()) Text(reference.drugClass.replace('.', ' '), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    if (reference.uses.isNotBlank()) Text(reference.uses, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     if (existingMedicine != null) Text("في مخزون الصيدلية: " + existingMedicine.quantity, color = Blue, style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (existingMedicine == null && session.role == "manager") {

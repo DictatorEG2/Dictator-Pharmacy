@@ -49,8 +49,7 @@ private fun fuzzyMedicineMatches(query: String, candidates: List<MedicineReferen
         return best
     }
     return candidates.map { medicine ->
-        val score = listOf(medicine.commercialNameAr, medicine.commercialNameEn,
-            medicine.scientificName, medicine.manufacturer, medicine.uses)
+        val score = listOf(medicine.commercialNameAr, medicine.commercialNameEn)
             .map { bestWindowDistance(normalizeMedicineQuery(it)) }.minOrNull() ?: Int.MAX_VALUE
         medicine to score
     }.asSequence()

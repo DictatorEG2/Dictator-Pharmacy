@@ -38,3 +38,11 @@ Last updated: 2026-11-29
 - Lookup order: exact local CC BY package photo → existing exact brand/strength mappings → online Commons title match → no-image placeholder.
 - No APK was manually built or published, and no GitHub Release was created. Push workflows may run their existing automated checks.
 - Limitation: online fallback is lazy and triggered as each medicine appears in search/stock/add screens; it does not bulk-download every one of the 27K catalogue records in the background. A title match is a candidate visual, not proof of exact pack size/manufacturer; the app must retain a neutral fallback when no relevant file is found.
+
+
+
+## 2026-11-29 — name-only medicine catalogue search
+- Catalogue search matches commercial medicine names in Arabic or English only; scientific/active ingredient, manufacturer, barcode, and uses are not search keys.
+- Removed scientific name, drug-class, and use snippets from medicine catalogue cards so the browse view is product-name-led.
+- Kept reference fields in the data model for a future dedicated product-details page; they are not deleted from stored records.
+- Next UI phase: product detail page inspired by Al-Abdellatif Tarshouby (large package image, product name, price, pack/form/strength and product metadata), then expandable catalogue categories. Image acquisition remains a separate batch task; no claim that all catalogue products have photos.
