@@ -6,3 +6,14 @@
 - Generated 750 ranked candidates (top 5 per source label). Top-ranked scores: 70 labels >=90, 47 labels 80–89.99, 33 labels below 80. These are fuzzy text similarity scores only, not verified package matches.
 - Downloaded and inspected the report artifact locally; no image files were obtained, and no new images were mapped or added to the app.
 - The dataset audit workflow was extended to capture both Mendeley landing-page HTML files, because its public dataset API returned 401. This may reveal a public download route or embedded file metadata. New run will verify.
+
+
+## Checkpoint — 2026-11-29 (public image files located; sample extraction running)
+- Verified anonymous public Mendeley file API access through the public web app route. The 3,900-image dataset root index exposes 150 product folders and a root `drug list.xlsx`.
+- Added the recovered 150 package labels to data/open-package-dataset-class-names.txt.
+- Strict brand-prefix comparison against 27,617 Egyptian medicine records found candidate catalogue entries for 141/150 source labels; 9 labels had no direct prefix candidate. These are brand-level candidates only, not confirmed package variants. The previous fuzzy-score distribution is exploratory and superseded.
+- Added .github/workflows/medicine-package-photo-samples.yml to download two representative CC BY 4.0 images per product folder, the drug-list spreadsheet, and contact sheets for visual review. Latest run 46204575132 was still in progress at this checkpoint; no image files have yet been committed or mapped into the app.
+- Android workflow run 46204575131 completed successfully: Debug build, signed Release build and signing validation, backend tests, and Cloudflare Worker deployment all passed. The publish-release step correctly skipped because v0.3.0 already exists; no new release was created.
+- Dataset photo capture country is not explicitly stated on the source page. Do not claim Egyptian-market identity until the actual package and its variant are checked.
+
+Last updated: 2026-11-29
