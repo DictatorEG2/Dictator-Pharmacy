@@ -139,3 +139,14 @@ Last updated: 2026-11-29
 - Bumped Android versionCode from 8 to 9 and versionName from 0.3.5 to 0.3.6 so the merged 23-group/103-subcategory taxonomy can be distributed as a proper in-place update.
 - Release must be published only by `.github/workflows/publish-release.yml` after the signed APK and all 83 bundled package photos pass validation. Existing releases v0.3.0–v0.3.5 remain unchanged.
 - This change does not alter app UI, data, or backend behavior.
+
+
+## 2026-11-30 — correction: use only the approved pharmacy website photos
+- Confirmed that the previously published v0.3.6 workflow bundled 83 Mendeley research-dataset photos. This was not the requested source and must not be represented as pharmacy-site image work.
+- The website collector artifact from run 46306761845 contains the actual rendered-page images. It reports 65 page-image captures, including duplicate files and non-product graphics; the product API export is empty. Among the named captures are the approved medicine package candidates.
+- The app's curated resolver contains 23 unique product-photo URLs on the pharmacy's own CDN, matching the 23 product variants listed in docs/MEDICINE_IMAGE_ATTRIBUTION.md. The 83-image Mendeley path is being removed from app integration and release validation.
+- New build-time downloader: tools/download_pharmacy_site_package_images.py. It extracts only the 23 approved CDN URLs from the Kotlin resolver, downloads and validates each image, rejects any other host, and writes a SHA-256 manifest.
+- MedicinePackageImages.kt now resolves these pharmacy CDN matches to local Android assets under pharmacy_site_images, preserving the separate seal overlay and leaving unrelated fallbacks unchanged.
+- Android debug and signed-release workflows now require exactly 23 pharmacy-site image assets inside the APK; release notes no longer claim 83 third-party images.
+- Version advanced to 0.3.7 / versionCode 10 for the corrective release. Do not publish until debug, signed APK, signature, backend, and 23-image-in-APK checks pass.
+- The existing v0.3.6 release remains published and is not overwritten. It must be treated as superseded by the corrected v0.3.7 release.
