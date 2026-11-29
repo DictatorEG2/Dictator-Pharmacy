@@ -1,4 +1,3 @@
-[object Object]
 
 ## Checkpoint — 2026-11-29 (first 150-label comparison completed)
 - Candidate comparison run 46204025332 succeeded.
@@ -125,3 +124,12 @@ Last updated: 2026-11-29
 - Excluded non-medicine page graphics and ambiguous placeholders from medicine matching.
 - Important limitation: these are website-derived online image mappings, not a bulk offline image import. Product prices and the full 23-group/103-subcategory website taxonomy are not yet integrated. Existing app categories remain the current broad catalogue filters; do not claim exact category parity with the website.
 - Next validation: Android debug build, signed release build/signature validation, and backend checks. Do not publish a release until all required checks pass.
+
+
+## 2026-11-30 — pharmacy website taxonomy integration
+- Added the exact 23 main Arabic medication groups and 103 subcategory labels captured from the pharmacy website as a dedicated Android taxonomy source.
+- Replaced the old 15 generic catalogue chips with the full 23-group selector and expandable subcategory chips. Existing screen layout and medicine-card behavior remain intact.
+- Added 23 broad reference-catalogue filters using available drugClass/uses text. The current Egyptian reference dataset does not contain the pharmacy website's product-to-subcategory IDs, so subgroup chips are explicitly navigation labels and currently filter only by their parent group; no individual medicine is falsely assigned to a website subgroup.
+- Kept catalogue search by commercial Arabic/English name and 20-item pagination. No database schema migration was required.
+- Updated the package-photo note to reflect that some verified package mappings exist while many catalogue entries still have no confirmed photo.
+- Branch: `integrate-full-pharmacy-taxonomy`. Android Debug, signed Release/signature, backend, and Worker checks must pass before merge. No release is to be published as part of this PR.
