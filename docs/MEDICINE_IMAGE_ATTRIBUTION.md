@@ -91,3 +91,18 @@ Top-ranked fuzzy similarity distribution:
 These are text-similarity triage counts, not confirmed medicine/photo matches. Some high-scoring results still require concentration, dosage form, pack-size, and manufacturer checks. No new package photos have been approved or added to the app from this candidate list.
 
 The same workflow now also preserves the public Mendeley dataset landing pages in its artifact so the downloadable file metadata can be inspected without relying on the authenticated API endpoint.
+
+
+## Public image-file access verified — 2026-11-29
+
+The public Mendeley Data web application's anonymous file API was identified from its published page bundle. The 3,900-image dataset's public root index returns 150 product folders plus a `drug list.xlsx` file. This confirms that the package images are individually addressable without an API token; it does not itself mean the images have been imported into this repository.
+
+The strict brand-prefix comparison workflow returned:
+- 150 source package labels compared against 27,617 Egyptian catalogue records.
+- 141 labels have at least one catalogue record beginning with the extracted brand name.
+- 9 labels have no direct brand-prefix candidate.
+- Brand-prefix candidates are not exact medicine-variant approvals. Strength, dosage form, package size, manufacturer, and the actual photo must still agree.
+
+The earlier fuzzy-score distribution recorded above was an exploratory ranking only and is superseded by this stricter brand-prefix report. Neither report is a count of photos currently displayed in the app.
+
+The sample-extraction workflow is currently attempting to download two representative images per product folder, plus the dataset's `drug list.xlsx`, and create contact sheets for visual review. No images from this dataset have yet been committed or mapped into the app.
