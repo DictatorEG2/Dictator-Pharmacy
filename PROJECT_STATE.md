@@ -94,3 +94,12 @@ Last updated: 2026-11-29
 - The structured pharmacy website collector remains in progress; its product/image artifact is not yet available.
 
 Last updated: 2026-11-29
+
+
+## 2026-11-29 — full pharmacy taxonomy and paginated catalogue collection
+- Root cause confirmed from the captured API traffic: the previous collector visited category URLs but only parsed the first product-search response (24 products, page_size=24). It did not request subsequent pages or query each category/group/subcategory.
+- The category API response contains the original Arabic/English category tree, including 10 top-level departments and nested groups/subcategories (for example pain/fever/inflammation, cough/cold, heart/blood/hypertension, diabetes, and other departments).
+- Updated `tools/download_pharmacy_website_images.py` to reuse the observed product-search request schema and query every top-level category, each group, and each subcategory; requests use page_size=100 and continue page-by-page until an empty/short page or repeated page IDs, rather than trusting the API's placeholder total=999999.
+- Product records are deduplicated by product ID while retaining the category/group/subcategory filters that surfaced each product. The original category tree is exported to `categories.json`; product records, image candidates, and CSV audit exports remain separate.
+- Images remain unverified candidates. No website photo is auto-approved or mapped to a medicine without exact package identity review (commercial name, strength, form, pack size, manufacturer).
+- Commit: `91b1238e67418d36e3fcf3f3d2923903a766bbab`. Android CI was triggered by the PR update; inspect its status separately. The collector workflow should trigger from the collector-script push; inspect its actual run and artifact before reporting catalogue totals.
