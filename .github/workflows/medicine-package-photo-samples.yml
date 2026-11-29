@@ -1,4 +1,4 @@
-name: Medicine package photo source access test
+name: Medicine package photo sample extraction
 
 on:
   push:
@@ -11,49 +11,149 @@ permissions:
   contents: read
 
 jobs:
-  inspect-public-package-files:
+  extract-package-previews:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
-      - name: Inspect public Mendeley package folders and file metadata
+      - name: Prepare image and OCR tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install --disable-pip-version-check pillow pytesseract openpyxl
+
+      - name: Download package samples from CC BY 4.0 dataset
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p audit
+          mkdir -p audit/images audit/contact-sheets
           python - <<'PY'
-          import json, pathlib, urllib.parse, urllib.request
+          import csv, io, json, pathlib, re, time, urllib.parse, urllib.request, unicodedata
+          from PIL import Image, ImageOps, ImageDraw
+          import pytesseract
+          from pytesseract import Output
+          from openpyxl import load_workbook
+
           BASE="https://data.mendeley.com/public-api"
-          DATASETS=[("bjy2svvmn8",1,"3900-images-150-packages"),("bsmy5jjysy",3,"2000-images-166-packages")]
+          DID="bjy2svvmn8"
+          VERSION=1
+          ROOT=pathlib.Path("audit")
+          IMGDIR=ROOT/"images"
+          HEADERS={"User-Agent":"DictatorPharmacyImageAudit/1.0","Accept":"application/vnd.mendeley-public-dataset.1+json"}
+
           def get_json(url):
-              req=urllib.request.Request(url,headers={
-                  "User-Agent":"DictatorPharmacyImageSourceAudit/1.0",
-                  "Accept":"application/vnd.mendeley-public-dataset.1+json"
-              })
-              with urllib.request.urlopen(req,timeout=60) as r:
+              req=urllib.request.Request(url,headers=HEADERS)
+              with urllib.request.urlopen(req,timeout=90) as r:
                   return json.load(r)
-          summary=[]
-          for did,version,label in DATASETS:
-              folders_url=f"{BASE}/datasets/{did}/folders/{version}"
-              folders=get_json(folders_url)
-              files_url=f"{BASE}/datasets/{did}/files?"+urllib.parse.urlencode({
-                  "folder_id":"root","version":version,"$start":0,"$limit":1000
+
+          def download(url):
+              req=urllib.request.Request(url,headers={"User-Agent":"DictatorPharmacyImageAudit/1.0"})
+              with urllib.request.urlopen(req,timeout=120) as r:
+                  return r.read()
+
+          def norm(s):
+              s=unicodedata.normalize("NFKD",s).encode("ascii","ignore").decode().lower()
+              return re.sub(r"[^a-z0-9]+","",s)
+
+          def safe(s):
+              x=re.sub(r"[^A-Za-z0-9]+","-",s).strip("-").lower()
+              return x[:80] or "package"
+
+          folders=get_json(f"{BASE}/datasets/{DID}/folders/{VERSION}")
+          root_files=get_json(f"{BASE}/datasets/{DID}/files?"+urllib.parse.urlencode({"folder_id":"root","version":VERSION,"$start":0,"$limit":1000}))
+          drug_list=next((x for x in root_files if x.get("filename","").lower().endswith(".xlsx")),None)
+          workbook_rows=[]
+          if drug_list:
+              raw=download(drug_list["content_details"]["download_url"])
+              (ROOT/"drug-list.xlsx").write_bytes(raw)
+              wb=load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
+              for ws in wb.worksheets:
+                  for row in ws.iter_rows(values_only=True):
+                      vals=[str(v).strip() if v is not None else "" for v in row]
+                      if any(vals): workbook_rows.append({"sheet":ws.title,"values":" | ".join(vals)})
+              with (ROOT/"drug-list-contents.csv").open("w",encoding="utf-8-sig",newline="") as f:
+                  w=csv.DictWriter(f,fieldnames=["sheet","values"]);w.writeheader();w.writerows(workbook_rows)
+
+          records=[]
+          for index,folder in enumerate(folders,1):
+              name=folder["name"]
+              url=f"{BASE}/datasets/{DID}/files?"+urllib.parse.urlencode({"folder_id":folder["id"],"version":VERSION,"$start":0,"$limit":1000})
+              files=get_json(url)
+              image_files=[x for x in files if x.get("content_details",{}).get("content_type","").startswith("image/") or x.get("filename","").lower().endswith((".jpg",".jpeg",".png",".webp"))]
+              image_files=sorted(image_files,key=lambda x:x.get("filename",""))[:2]
+              best=None
+              best_score=-1
+              ocr_details=[]
+              for file_index,file in enumerate(image_files,1):
+                  raw=download(file["content_details"]["download_url"])
+                  try:
+                      im=Image.open(io.BytesIO(raw)).convert("RGB")
+                  except Exception:
+                      continue
+                  im.thumbnail((1100,1100))
+                  data=pytesseract.image_to_data(im,lang="eng",output_type=Output.DICT)
+                  words=[]; confs=[]
+                  for word,conf in zip(data["text"],data["conf"]):
+                      word=word.strip()
+                      try: c=float(conf)
+                      except: c=-1
+                      if word and c>=0:
+                          words.append(word);confs.append(c)
+                  text=" ".join(words)
+                  ntext=norm(text); nbrand=norm(name)
+                  brand_hit=1 if nbrand and nbrand in ntext else 0
+                  score=(sum(confs)/len(confs) if confs else 0)+brand_hit*100
+                  ocr_details.append({"filename":file.get("filename",""),"ocr_confidence":round(sum(confs)/len(confs),1) if confs else 0,"brand_text_hit":bool(brand_hit),"ocr_text":text[:500]})
+                  if score>best_score:
+                      best_score=score
+                      best=(file,im.copy(),text,score,brand_hit)
+              selected=""
+              ocr_text=""
+              brand_hit=False
+              if best:
+                  file,im,ocr_text,score,brand_hit=best
+                  selected=safe(name)+".jpg"
+                  out=IMGDIR/selected
+                  im.thumbnail((700,700))
+                  im.save(out,"JPEG",quality=86,optimize=True)
+              records.append({
+                  "source_folder":name,"image_files_in_folder":len(files),
+                  "sample_images_checked":len(image_files),"selected_image":selected,
+                  "ocr_brand_hit":brand_hit,"ocr_text":ocr_text[:500],
+                  "selection_note":"OCR-ranked sample only; inspect package variant before app mapping",
+                  "source_dataset_doi":"10.17632/bjy2svvmn8.1","license":"CC BY 4.0",
+                  "credit":"Abdelmaksoud, Gadallah & Asad (2022)"
               })
-              files=get_json(files_url)
-              entry={"dataset_id":did,"version":version,"label":label,
-                     "folders_response_type":type(folders).__name__,
-                     "root_folder_count":len(folders) if isinstance(folders,list) else None,
-                     "root_file_count":len(files) if isinstance(files,list) else None,
-                     "folders":folders,"root_files":files}
-              pathlib.Path(f"audit/{did}-root-index.json").write_text(json.dumps(entry,ensure_ascii=False,indent=2),encoding="utf-8")
-              summary.append({k:entry[k] for k in ("dataset_id","version","label","folders_response_type","root_folder_count","root_file_count")})
-          pathlib.Path("audit/source-access-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
+              if index%10==0: print(f"Processed {index}/{len(folders)} package folders",flush=True)
+              time.sleep(0.05)
+
+          fields=list(records[0]) if records else []
+          with (ROOT/"package-photo-samples.csv").open("w",encoding="utf-8-sig",newline="") as f:
+              w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(records)
+          # Contact sheets: 5 columns x 10 rows per page, each tile contains the selected photo and its source label.
+          images=[]
+          for rec in records:
+              if rec["selected_image"]:
+                  im=Image.open(IMGDIR/rec["selected_image"]).convert("RGB")
+                  im.thumbnail((210,170))
+                  images.append((rec["source_folder"],im))
+          for page in range((len(images)+49)//50):
+              subset=images[page*50:(page+1)*50]
+              sheet=Image.new("RGB",(5*230,10*210),"white")
+              draw=ImageDraw.Draw(sheet)
+              for i,(label,im) in enumerate(subset):
+                  x=(i%5)*230+10;y=(i//5)*210+8
+                  sheet.paste(im,(x,y))
+                  draw.text((x,y+174),label[:34],fill="black")
+              sheet.save(ROOT/"contact-sheets"/f"packages-{page+1:02d}.jpg",quality=88,optimize=True)
+          summary={"source_dataset":"Mobile-Captured Pharmaceutical Medication Packages","doi":"10.17632/bjy2svvmn8.1","license":"CC BY 4.0","folders":len(folders),"sample_images_checked":sum(r["sample_images_checked"] for r in records),"selected_previews":sum(bool(r["selected_image"]) for r in records),"ocr_brand_hits":sum(bool(r["ocr_brand_hit"]) for r in records),"drug_list_xlsx_downloaded":bool(drug_list),"note":"Selected previews are OCR-ranked samples, not confirmed Egyptian-market package matches. Verify strength, dosage form, pack size and manufacturer before use."}
+          (ROOT/"sample-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
           print(json.dumps(summary,ensure_ascii=False))
           PY
 
-      - name: Upload public dataset file index
+      - name: Upload package photo previews and index
         uses: actions/upload-artifact@v4
         with:
-          name: medicine-package-public-file-index
+          name: medicine-package-photo-previews
           path: audit/
           if-no-files-found: error
           retention-days: 30
