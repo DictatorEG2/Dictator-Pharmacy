@@ -446,7 +446,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 savedName == normalizedWithoutSeparator
                         }
                         val packageImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
-                            ?: MedicinePackageImages.forReference(reference)
+                            ?: MedicinePackageImages.forReference(context, reference)
                         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!packageImage.isNullOrBlank()) {
@@ -464,6 +464,9 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                     Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall)
                                     if (reference.scientificName.isNotBlank()) Text(reference.scientificName, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
                                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    if (MedicinePackageImages.isDatasetImage(packageImage)) {
+                                        Text("مصدر الصورة: Abdelmaksoud et al. (2022) • CC BY 4.0", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
                                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, style = MaterialTheme.typography.labelMedium)
                                     if (reference.drugClass.isNotBlank()) Text(reference.drugClass.replace('.', ' '), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     if (reference.uses.isNotBlank()) Text(reference.uses, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
