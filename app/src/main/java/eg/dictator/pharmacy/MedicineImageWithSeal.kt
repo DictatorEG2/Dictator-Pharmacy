@@ -3,6 +3,18 @@ package eg.dictator.pharmacy
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,11 +36,19 @@ internal fun MedicineImageWithSeal(
     model: Any?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit
+    contentScale: ContentScale = ContentScale.Fit,
+    searchName: String? = null
 ) {
+    var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(model) }
+    LaunchedEffect(model, searchName) {
+        resolvedModel = model
+        if (model == null && !searchName.isNullOrBlank()) {
+            resolvedModel = searchCommonsPackageImage(searchName)
+        }
+    }
     Box(modifier) {
         AsyncImage(
-            model = model,
+            model = resolvedModel,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),
             contentScale = contentScale
@@ -85,5 +105,45 @@ internal fun MedicineImageWithSeal(
                 native.drawRoundRect(cx - arm, cy - thick / 2f, cx + arm, cy + thick / 2f, thick / 5f, thick / 5f, crossPaint)
             }
         }
+    }
+}
+
+
+/**
+ * Last-resort online package-photo lookup for catalogue entries without a curated/local photo.
+ * Only Wikimedia Commons files whose title contains the medicine's leading trade-name token
+ * are accepted. Successful URLs are persisted so Coil can keep its normal disk cache/offline copy.
+ */
+private suspend fun searchCommonsPackageImage(rawName: String): String? = withContext(Dispatchers.IO) {
+    val query = rawName.trim().replace(Regex("\\s+"), " ").take(100)
+    if (query.length < 3) return@withContext null
+    try {
+        val key = query.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(70)
+        val url = URL(
+            "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+                "&gsrnamespace=6&gsrlimit=12&gsrsearch=" +
+                Uri.encode("$query medicine package") +
+                "&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json"
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 7000
+            readTimeout = 9000
+            setRequestProperty("User-Agent", "DictatorPharmacy/0.3 (medicine package image lookup)")
+        }
+        val json = connection.inputStream.bufferedReader().use { it.readText() }
+        connection.disconnect()
+        val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
+            ?: return@withContext null
+        val tokens = query.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }
+        val candidates = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
+            .mapNotNull { page ->
+                val title = page.optString("title").lowercase()
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
+                val thumb = info?.optString("thumburl").orEmpty()
+                if (thumb.startsWith("https://") && tokens.any { title.contains(it) }) thumb else null
+            }.toList()
+        candidates.firstOrNull()
+    } catch (_: Exception) {
+        null
     }
 }
