@@ -125,3 +125,14 @@ JPEG. They are bundled as Android assets, so the mapped photos are available off
 installation. The app renders the circular pharmacy seal as a separate overlay; it does not
 overwrite the downloaded source photo. The app also displays a short visible CC BY attribution
 beside mapped package images.
+
+
+## On-demand catalogue-wide image fallback — 2026-11-29
+
+Medicine catalogue search, stock cards, and the add-medicine dialog now try image sources in this order:
+1. Exact local package photo from the curated CC BY 4.0 manifest.
+2. Existing brand/strength-constrained manufacturer or Wikimedia image mapping.
+3. On-demand Wikimedia Commons file search using the medicine's displayed English or Arabic name.
+4. Neutral empty image state when no title-matching Commons image is found.
+
+Successful online lookup URLs are cached in app preferences, and Coil's normal image disk cache retains fetched image bytes for subsequent/offline display. This is lazy/on-demand rather than downloading tens of thousands of images at install time; it avoids shipping a huge APK or incorrectly assigning a different medicine's package. Commons matches are accepted only when the file title contains at least one meaningful token from the requested medicine name.
