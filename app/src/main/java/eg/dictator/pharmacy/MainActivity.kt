@@ -449,15 +449,13 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                             ?: MedicinePackageImages.forReference(context, reference)
                         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (!packageImage.isNullOrBlank()) {
-                                    MedicineImageWithSeal(model = packageImage, contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr, modifier = Modifier.size(68.dp), contentScale = ContentScale.Fit, searchName = reference.commercialNameEn)
-                                } else {
-                                    Surface(modifier = Modifier.size(68.dp), color = Color(0xFFE9EEF0), shape = RoundedCornerShape(10.dp)) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Default.Medication, contentDescription = "صورة العبوة غير متاحة", tint = Crimson, modifier = Modifier.size(32.dp))
-                                        }
-                                    }
-                                }
+                                MedicineImageWithSeal(
+                                    model = packageImage,
+                                    contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr,
+                                    modifier = Modifier.size(68.dp),
+                                    contentScale = ContentScale.Fit,
+                                    searchName = reference.commercialNameEn
+                                )
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
