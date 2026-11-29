@@ -17,3 +17,13 @@
 - Dataset photo capture country is not explicitly stated on the source page. Do not claim Egyptian-market identity until the actual package and its variant are checked.
 
 Last updated: 2026-11-29
+
+
+## Checkpoint — 2026-11-29 (exact package-photo integration)
+
+- Added an exact-match manifest for 83 medicine package photos from the CC BY 4.0 Mendeley dataset.
+- Added a build-time downloader that fetches one representative photo for each approved package folder, resizes it to 850 px maximum, and bundles it under Android assets.
+- Added a verifier that checks every manifest catalogue record ID and exact English product name against the 27K Egyptian catalogue, and confirms the corresponding image file exists.
+- The medicine catalogue and stock list now resolve exact local package images before falling back to the older curated remote images. The image stamp remains a separate render-time overlay.
+- Visible image attribution and full credit/license information are included. Remaining dataset labels stay unmapped unless an exact catalogue match is verified.
+- The build workflow downloads and validates assets in both debug and signed-validation jobs. No release is published by this change.
