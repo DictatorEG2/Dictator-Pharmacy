@@ -103,3 +103,8 @@ Last updated: 2026-11-29
 - Product records are deduplicated by product ID while retaining the category/group/subcategory filters that surfaced each product. The original category tree is exported to `categories.json`; product records, image candidates, and CSV audit exports remain separate.
 - Images remain unverified candidates. No website photo is auto-approved or mapped to a medicine without exact package identity review (commercial name, strength, form, pack size, manufacturer).
 - Commit: `91b1238e67418d36e3fcf3f3d2923903a766bbab`. Android CI was triggered by the PR update; inspect its status separately. The collector workflow should trigger from the collector-script push; inspect its actual run and artifact before reporting catalogue totals.
+
+
+## 2026-11-29 — pagination guard refinement
+- Tightened the new API pagination loop: it no longer stops merely because a response contains fewer than 100 rows, since the server may cap page_size. It now continues until the API returns an empty page or the same page IDs repeat, with a 1,000-page safety ceiling per filter.
+- Collector script refinement commit: `e47e314883e6e759822708d4839f735d2517379d`. The earlier collector run is superseded by the concurrency-cancelled rerun on this commit; use only the latest completed run/artifact for counts.
