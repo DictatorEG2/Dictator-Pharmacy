@@ -136,3 +136,12 @@ Medicine catalogue search, stock cards, and the add-medicine dialog now try imag
 4. Neutral empty image state when no title-matching Commons image is found.
 
 Successful online lookup URLs are cached in app preferences, and Coil's normal image disk cache retains fetched image bytes for subsequent/offline display. This is lazy/on-demand rather than downloading tens of thousands of images at install time; it avoids shipping a huge APK or incorrectly assigning a different medicine's package. Commons matches are accepted only when the file title contains at least one meaningful token from the requested medicine name.
+
+
+## Cetal 1000 mg tablets — official manufacturer image
+
+- Product identity verified against EIPICO's official product page: https://www.eipico.com.eg/PRDSDetails.aspx?id=455
+- Image: https://www.eipico.com.eg/DataImages/PRDS/Product_SmallImage455.png
+- The mapping is constrained to Cetal 1000 mg tablets, 15-tablet pack labels; it does not match Cetal Extra, 500 mg, pediatric drops, syrup, or suppositories.
+- The image is loaded remotely from the manufacturer host; the original is not copied into app assets. The approved pharmacy seal remains a separate on-screen overlay.
+- This is a manufacturer product image, not confirmation that every local stock carton has identical artwork. Verify the physical pack/barcode at dispensing.
