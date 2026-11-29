@@ -67,9 +67,9 @@ internal fun MedicineImageWithSeal(
                 val topPath = Path().apply {
                     addArc(RectF(cx - diameter * 0.36f, cy - diameter * 0.36f, cx + diameter * 0.36f, cy + diameter * 0.36f), 205f, 130f)
                 }
-                native.drawTextOnPath("AHMED FOULY", topPath, 0f, 0f, textPaint)
+                native.drawTextOnPath("AHMED FOULY PHARMACY", topPath, 0f, 0f, textPaint)
 
-                val bottomPaint = Paint(textPaint).apply { color = crimson; textSize = diameter * 0.105f }
+                val bottomPaint = Paint(textPaint).apply { color = crimson; textSize = diameter * 0.095f }
                 val bottomPath = Path().apply {
                     addArc(RectF(cx - diameter * 0.36f, cy - diameter * 0.36f, cx + diameter * 0.36f, cy + diameter * 0.36f), 48f, 84f)
                 }
