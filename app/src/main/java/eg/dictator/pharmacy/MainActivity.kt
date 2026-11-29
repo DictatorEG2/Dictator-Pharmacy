@@ -684,7 +684,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     }
 
     if (showAdd && session.role == "manager") AddMedicineDialog(
-        initialName = selectedReference?.let { if (it.commercialNameAr.isNotBlank() && it.commercialNameEn.isNotBlank()) it.commercialNameAr + " / " + it.commercialNameEn else it.commercialNameAr.ifBlank { it.commercialNameEn } } ?: "",
+        initialName = selectedReference?.let { reference -> val nameAr = reference.commercialNameAr.orEmpty(); val nameEn = reference.commercialNameEn.orEmpty(); if (nameAr.isNotBlank() && nameEn.isNotBlank()) "$nameAr / $nameEn" else nameAr.ifBlank { nameEn } } ?: "",
         initialCategory = selectedReference?.drugClass ?: "",
         initialPrice = selectedReference?.priceEgp?.toString() ?: "",
         initialImageUri = selectedReference?.let { MedicinePackageImages.forReference(context, it) },
