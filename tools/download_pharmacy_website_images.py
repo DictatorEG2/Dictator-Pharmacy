@@ -260,11 +260,21 @@ async def main():
     with (OUT/"page_images.csv").open("w",newline="",encoding="utf-8-sig") as f:
       fields=["name","source_page","source_url","dimensions","file","review_status"]
       w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(page_rows)
+    category_product_counts = {}
+    for product in product_rows:
+      for source in product["source_filters"]:
+        category_product_counts[source] = category_product_counts.get(source, 0) + 1
+    unique_candidate_urls = {row["source_url"] for row in product_image_rows}
     summary={"start_url":start_url,"pages_visited":len(seen_pages),"api_responses":len(api_records),
+      "catalogue_api_requests":request_count,"top_level_categories":len(categories),
+      "groups":sum(len(c.get("groups") or []) for c in categories if isinstance(c,dict)),
+      "subcategories":sum(len(g.get("sub_categories") or []) for c in categories if isinstance(c,dict) for g in (c.get("groups") or []) if isinstance(g,dict)),
       "unique_product_records":len(products),"product_image_candidates":len(product_image_rows),
+      "unique_product_image_urls":len(unique_candidate_urls),
       "product_images_downloaded":sum(1 for x in product_image_rows if x["file"]),
+      "category_product_counts":category_product_counts,
       "page_images_saved":len(page_rows),"api_request_details":"method and POST body captured; auth headers/cookies excluded.",
-      "warning":"Pagination stops only on empty/short pages or repeated page IDs. All products/images are unverified candidates. Confirm commercial name, strength, form, pack size and manufacturer before app mapping."}
+      "warning":"Pagination continues until an empty response or repeated page IDs, with a 1,000-page safety cap per category filter. All products/images are unverified candidates. Confirm commercial name, strength, form, pack size and manufacturer before app mapping."}
     (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False,indent=2),flush=True)
 
