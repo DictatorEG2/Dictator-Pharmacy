@@ -46,6 +46,6 @@ The approved pharmacy seal remains a separate UI overlay. It does not alter, obs
 
 ## Important limits
 
-These 23 mappings are the exact website-derived image set currently integrated; they are not a claim that every medicine in the full Egyptian reference catalogue has a product photo. Products without one of these 23 exact approved mappings show the neutral no-image state. The app no longer searches Wikimedia or uses manufacturer/catalogue/third-party photo mappings for medicine packages.
+Alongside the 23 website-derived package mappings, the app now bundles 83 additional photos mapped by exact catalogue record ID and exact English catalogue name from the CC BY 4.0 Mendeley Data dataset “Mobile-Captured Pharmaceutical Medication Packages” (2022), DOI 10.17632/bjy2svvmn8.1. These images are resized and recompressed for Android; the source package photo is not altered by the separate pharmacy seal overlay. The 83 mappings were individually checked against the current 27,617-record Egyptian catalogue. Some products may overlap between the two sources. This is a verified partial image set, not a claim that every medicine has a photo. Unmapped products retain the neutral no-image state or a conservative online candidate fallback.
 
 The downloader verifies source host, image readability, dimensions, unique filenames, and exact count. The signed-release workflow additionally verifies that all 23 files are inside the final APK and checks the APK signature.
