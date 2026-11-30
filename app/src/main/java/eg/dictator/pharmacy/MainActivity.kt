@@ -518,8 +518,13 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 savedName == normalizedCombined ||
                                 savedName == normalizedWithoutSeparator
                         }
-                        val packageImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
-                            ?: MedicinePackageImages.forReference(context, reference)
+                        val savedImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
+                        val isUserLocalImage = savedImage?.startsWith("content://") == true ||
+                            savedImage?.startsWith("file://") == true
+                        // Prefer a verified exact catalogue package photo over an old remote URL
+                        // that may have expired. Preserve user-selected local images.
+                        val packageImage = if (isUserLocalImage) savedImage
+                            else MedicinePackageImages.forReference(context, reference) ?: savedImage
                         Card(onClick = { selectedDetailReference = reference }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 MedicineImageWithSeal(                                    model = packageImage,
