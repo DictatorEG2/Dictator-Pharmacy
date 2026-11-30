@@ -31,6 +31,12 @@ jobs:
           python -m pip install --disable-pip-version-check pillow
           python tools/download_pharmacy_site_package_images.py
           test "$(find app/src/main/assets/pharmacy_site_images -maxdepth 1 -type f | wc -l)" -eq 23
+      - name: Download and verify 83 exact-match CC BY 4.0 medicine photos
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python tools/download_medicine_package_images.py
+          python tools/verify_medicine_package_image_map.py
+          test "$(find app/src/main/assets/medicine_images -maxdepth 1 -type f -name '*.jpg' | wc -l)" -eq 83
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
