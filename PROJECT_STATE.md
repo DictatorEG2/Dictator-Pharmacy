@@ -159,3 +159,13 @@ Last updated: 2026-11-29
 - No screen layout, inventory, or database behavior was changed. The existing pharmacy seal overlay is retained.
 - Bumped versionName to 0.3.8 and versionCode to 11 so the GitHub Releases updater can offer this build as an in-place update after the PR is merged and the signed release workflow succeeds.
 - Validate Android debug build, signed APK build/signature, and the existing 23 pharmacy-site bundled image checks before publishing. No release is claimed until the main-branch publish workflow completes.
+
+
+## 2026-11-30 — photo fallback and subcategory filtering repair (validation pending)
+- Fixed Wikimedia cache-key collisions for Arabic medicine names using a Unicode-aware versioned key.
+- Added one-time online fallback when a curated/cached image URL fails in Coil; stale lookup cache is cleared before a fresh Commons request.
+- Commons lookup now checks HTTP status and image MIME type and ranks title matches by meaningful medicine-name token overlap.
+- Subcategory chips now issue a Room catalogue query instead of only changing their selected appearance. Results are paginated in groups of 20.
+- Limitation: the reference catalogue has no verified product-to-website-subcategory mapping. The new filter uses literal matches in drugClass/uses; empty results remain possible and no medicine is assigned by guesswork. A verified mapping import is needed for broad coverage.
+- No screen layout or inventory, sales, return, customer, employee, or invoice behavior was intentionally changed.
+- Validation pending: Android debug build, signed release/signature checks, backend checks, and APK bundled-image validation. No release until required checks pass.
