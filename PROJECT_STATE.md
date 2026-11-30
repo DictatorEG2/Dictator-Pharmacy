@@ -169,3 +169,10 @@ Last updated: 2026-11-29
 - Limitation: the reference catalogue has no verified product-to-website-subcategory mapping. The new filter uses literal matches in drugClass/uses; empty results remain possible and no medicine is assigned by guesswork. A verified mapping import is needed for broad coverage.
 - No screen layout or inventory, sales, return, customer, employee, or invoice behavior was intentionally changed.
 - Validation pending: Android debug build, signed release/signature checks, backend checks, and APK bundled-image validation. No release until required checks pass.
+
+
+## 2026-11-30 — release version 0.3.9
+- Bumped versionCode to 12 and versionName to 0.3.9 for the photo fallback and live subcategory-filter fixes merged in PR #14.
+- PR #14 CI passed: Android debug build, signed release APK build/signature validation, backend checks, and pharmacy website image asset validation.
+- Release publication is pending the main-branch workflow. The 0.3.9 APK must not be treated as available until the release workflow confirms the signed artifact is published.
+- Subcategory filters are now operational against literal drugClass/uses text; comprehensive subgroup coverage still requires a verified product-to-subcategory mapping.
