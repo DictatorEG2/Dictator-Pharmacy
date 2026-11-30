@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ main, feature/automatic-medicine-photo-fallback, fix/restore-exact-package-photos-and-subcategory-search ]
+    branches: [ main, feature/automatic-medicine-photo-fallback ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
