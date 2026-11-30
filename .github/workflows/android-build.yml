@@ -116,6 +116,13 @@ jobs:
           python -m pip install --disable-pip-version-check pillow
           python tools/download_pharmacy_site_package_images.py
           test "$(find app/src/main/assets/pharmacy_site_images -maxdepth 1 -type f | wc -l)" -eq 23
+      - name: Download and verify 83 exact-match CC BY 4.0 medicine photos
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          curl --fail --location --retry 3 --output app/src/main/assets/egyptian-drugs.csv https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
+          python tools/download_medicine_package_images.py
+          python tools/verify_medicine_package_image_map.py
+          test "$(find app/src/main/assets/medicine_images -maxdepth 1 -type f -name '*.jpg' | wc -l)" -eq 83
       - name: Build signed release APK without publishing
         run: gradle assembleRelease
       - name: Verify signed APK
