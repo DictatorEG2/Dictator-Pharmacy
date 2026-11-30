@@ -247,26 +247,39 @@ internal class PharmacyViewModel(
     val searchText = MutableStateFlow("")
     private val referencePage = MutableStateFlow(0)
     private val categoryFilter = MutableStateFlow<String?>(null)
-    fun setCategoryFilter(value: String?) { referencePage.value = 0; categoryFilter.value = value }
+    private val subcategoryFilter = MutableStateFlow<String?>(null)
+    fun setCategoryFilter(value: String?) {
+        referencePage.value = 0
+        categoryFilter.value = value
+        subcategoryFilter.value = null
+    }
+    fun setSubcategoryFilter(value: String?) {
+        referencePage.value = 0
+        subcategoryFilter.value = value
+    }
     fun setSearchText(value: String) {
         referencePage.value = 0
         searchText.value = value
     }
     fun loadMoreReferenceMedicines() { referencePage.value += 1 }
-    val referenceMedicines = combine(searchText, categoryFilter, referencePage) { query, category, page -> Triple(query, category, page) }
-        .flatMapLatest { (query, category, page) ->
-            val normalized = normalizeMedicineQuery(query)
-            when {
-                category != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteCategory(category, limit = 20, offset = page * 20)
-                normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
-                else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20)
-                    .flatMapLatest { exact ->
-                        if (exact.isNotEmpty() || page > 0 || normalized.length < 3) flowOf(exact)
-                        else dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250)
-                            .map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
-                    }
+    val referenceMedicines = combine(searchText, categoryFilter, subcategoryFilter, referencePage) { query, category, subcategory, page ->
+        listOf(query, category, subcategory, page)
+    }.flatMapLatest { values ->
+        val query = values[0] as String
+        val category = values[1] as String?
+        val subcategory = values[2] as String?
+        val page = values[3] as Int
+        val normalized = normalizeMedicineQuery(query)
+        when {
+            subcategory != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteSubcategory(subcategory, limit = 20, offset = page * 20)
+            category != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteCategory(category, limit = 20, offset = page * 20)
+            normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
+            else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20).flatMapLatest { exact ->
+                if (exact.isNotEmpty() || page > 0 || normalized.length < 3) flowOf(exact)
+                else dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250).map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val referenceMedicineCount = dao.observeReferenceCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val referencePageIndex = referencePage.asStateFlow()

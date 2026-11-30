@@ -472,13 +472,18 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                             category.subcategories.forEach { subcategory ->
                                 FilterChip(
                                     selected = selectedWebsiteSubcategory == subcategory,
-                                    onClick = { selectedWebsiteSubcategory = subcategory },
+                                    onClick = {
+                                        selectedWebsiteSubcategory = subcategory
+                                        search = ""
+                                        vm.setSearchText("")
+                                        vm.setSubcategoryFilter(subcategory)
+                                    },
                                     label = { Text(subcategory) }
                                 )
                             }
                         }
                         Text(
-                            "الأقسام الفرعية منقولة من تصنيف الموقع. قاعدة الأدوية الحالية لا تحتوي ربطًا موثقًا لكل صنف بالقسم الفرعي؛ لذلك نتائج البحث تُصفّى بالقسم الرئيسي المحدد فقط.",
+                            "عند اختيار قسم فرعي تُعرض الأصناف التي يحتوي تصنيفها أو وصف استخدامها على اسم هذا القسم. قد لا تظهر نتائج إذا كانت بيانات الدواء لا تتضمن هذا التصنيف.",
                             color = Muted,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -490,7 +495,12 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     if (referenceMedicineCount == 0) {
                         Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
                     } else if (referenceMedicines.isEmpty()) {
-                        Text(if (search.isBlank()) "جارٍ تحميل الأدوية..." else "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية.", color = Muted)
+                        val emptyMessage = when {
+                            selectedWebsiteSubcategory != null -> "لا توجد أدوية موثقة لهذا القسم الفرعي في بيانات الدليل الحالية."
+                            search.isBlank() -> "جارٍ تحميل الأدوية..."
+                            else -> "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية."
+                        }
+                        Text(emptyMessage, color = Muted)
                     }
                     referenceMedicines.forEach { reference ->
                         val normalizedAr = normalizeMedicineQuery(reference.commercialNameAr)
