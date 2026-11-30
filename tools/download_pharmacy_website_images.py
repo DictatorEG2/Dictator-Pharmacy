@@ -92,8 +92,13 @@ async def main():
                 body = await response.body()
                 if len(body) > MAX_JSON_BYTES: return
                 data = json.loads(body.decode("utf-8", errors="replace"))
+                req_headers = await req.all_headers()
+                safe_header_names = {"accept","content-type","origin","referer","user-agent","x-requested-with",
+                                     "accept-language","x-app-version","x-platform","x-client","x-locale"}
+                safe_headers = {k:v for k,v in req_headers.items() if k.lower() in safe_header_names}
                 record = {"url":response.url,"status":response.status,"method":req.method,
-                          "post_data":req.post_data,"resource_type":req.resource_type,"data":data}
+                          "post_data":req.post_data,"request_headers":safe_headers,
+                          "resource_type":req.resource_type,"data":data}
                 with (OUT / "api_dump.jsonl").open("a",encoding="utf-8") as f:
                     f.write(json.dumps(record,ensure_ascii=False) + "\n")
                 api_records.append(record)
@@ -142,7 +147,11 @@ async def main():
         base_payload = None
         for record in api_records:
             if record["status"] == 200 and "/api/customer/products/search" in record["url"] and record.get("post_data"):
-                try: base_payload = json.loads(record["post_data"]); break
+                try:
+                    base_payload = json.loads(record["post_data"])
+                    # Replay only non-secret headers observed on the storefront request.
+                    observed_api_headers = record.get("request_headers") or {}
+                    break
                 except Exception: pass
         if not base_payload:
             raise RuntimeError("Could not recover the site's product-search request format.")
@@ -166,6 +175,7 @@ async def main():
                         f"https://{API_HOST}/api/customer/products/search?enable_search_side_filters=1",
                         data=payload,
                         headers={
+                            **observed_api_headers,
                             "Content-Type": "application/json",
                             "Accept": "application/json",
                             "Origin": BASE,
@@ -175,7 +185,8 @@ async def main():
                     )
                     request_count += 1
                     if response.status != 200:
-                        print(f"[api-skip] {label} page={page_number} status={response.status}", flush=True)
+                        error_body = (await response.text())[:500].replace("\\n"," ")
+                        print(f"[api-skip] {label} page={page_number} status={response.status} body={error_body}", flush=True)
                         break
                     response_data = await response.json()
                     data = response_data.get("data", {}) if isinstance(response_data, dict) else {}
