@@ -185,3 +185,12 @@ Last updated: 2026-11-29
 - The image resolver prioritizes exact catalogue package photos over stale saved remote URLs while preserving user-selected local content/file images.
 - Replaced Arabic-label literal subcategory search with specific English therapeutic-class fragments matched against the reference catalogue classification and use fields. Pagination remains 20 records. Unsupported categories remain empty rather than inventing assignments.
 - Physical-device verification of the new APK is still required; no claim is made that every medicine has a photo or every website subgroup has matching records.
+
+
+## 2026-11-30 — automatic online package-photo lookup update (v0.4.0)
+- Medicine search cards and medicine details now try an online image lookup when no verified bundled/local package photo is available; both English and Arabic commercial names are attempted separately.
+- The lookup is lazy per visible medicine, not a bulk download of the full catalogue. Coil handles image loading/cache; successful lookup URLs are also retained in app preferences.
+- Online candidates must match the leading product-name token and a majority of meaningful name/strength tokens in the Commons file title. This reduces unrelated matches but cannot prove exact Egyptian pack identity; no candidate is guaranteed for every medicine.
+- Existing user-selected local photos remain preferred. Exact bundled package photos remain preferred over generic online candidates.
+- Android version bumped to 0.4.0 (versionCode 13). CI APK verification now counts only actual files under the bundled pharmacy-site image directory, avoiding a directory-entry false count.
+- Physical-device testing is still required to confirm network lookup and image rendering on-device. Do not claim every catalogue item has a verified package photo.
