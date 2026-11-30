@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/automatic-medicine-photo-fallback ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -219,160 +219,39 @@ jobs:
         with:
           name: dictator-pharmacy-signed-validation
           path: release
-      - name: Check whether v0.3.0 is already published
+      - name: Read Android release version
+        id: app_version
+        run: |
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          test -n "$VERSION_NAME"
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
+      - name: Check whether this app version is already published
         id: release_check
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.app_version.outputs.tag }}
         run: |
-          if gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Publish initial signed release v0.3.0
+      - name: Publish signed Android update
         if: steps.release_check.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
+          tag_name: ${{ steps.app_version.outputs.tag }}
           target_commitish: main
-          name: Dictator Pharmacy v0.3.0
+          name: Dictator Pharmacy v${{ steps.app_version.outputs.version }}
           body: |
-            Initial signed Android release.
+            Signed Android update.
 
-            - Arabic-first pharmacy management app.
-            - Egyptian medicine reference catalogue (CC BY 4.0).
-            - GitHub Releases in-app update checker with APK SHA-256 verification.
-            - Production D1 migrations 0001–0006 applied and Cloudflare Worker deployed.
+            - Automatic medicine photo lookup when no curated pharmacy-site image is available.
+            - Existing GitHub Releases in-app update checker and APK SHA-256 verification.
+            - Existing app data and workflows are preserved.
 
-            Physical-device installation, multi-device acceptance, and update-over-existing-install testing are still required.
-          files: release/app-release.apk
-          draft: false
-          prerelease: false
-          make_latest: true
-          fail_on_unmatched_files: true
- || true)
-          test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
-          sha256sum "$APK"
-      - name: Upload verified signed APK for private testing
-        uses: actions/upload-artifact@v4
-        with:
-          name: dictator-pharmacy-signed-validation
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  worker-deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Read-only production D1 migration diagnostics
-        shell: bash
-        run: |
-          set -u
-          queries=(
-            "PRAGMA table_info(d1_migrations)"
-            "SELECT name FROM d1_migrations ORDER BY id"
-            "SELECT type, name, sql FROM sqlite_master WHERE name = 'registration_limits'"
-            "PRAGMA table_info(registration_limits)"
-            "PRAGMA table_info(devices)"
-            "PRAGMA table_info(invitations)"
-            "PRAGMA table_info(audit_log)"
-            "PRAGMA table_info(pharmacies)"
-            "PRAGMA foreign_key_list(devices)"
-            "PRAGMA foreign_key_list(invitations)"
-            "PRAGMA foreign_key_list(audit_log)"
-            "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN ('devices','invitations','audit_log','pharmacies') ORDER BY type, name"
-            "SELECT COUNT(*) AS devices_count FROM devices"
-            "SELECT COUNT(*) AS invitations_count FROM invitations"
-            "SELECT COUNT(*) AS audit_log_count FROM audit_log"
-          )
-          for sql in "${queries[@]}"; do
-            echo "::group::D1 diagnostic: $sql"
-            npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "$sql" --config backend/wrangler.toml || echo "::warning::Diagnostic query failed; continuing to collect remaining schema information"
-            echo "::endgroup::"
-          done
-      - name: Reconcile verified pre-existing multi-pharmacy schema
-        shell: bash
-        run: |
-          set -euo pipefail
-          SQL=$(cat <<'SQL'
-          INSERT INTO d1_migrations(name)
-          SELECT '0002_multi_pharmacy.sql'
-          WHERE
-            EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='pharmacies')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('devices') WHERE name='pharmacy_id')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('invitations') WHERE name='pharmacy_id')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('audit_log') WHERE name='pharmacy_id')
-            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('devices') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
-            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('invitations') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
-            AND EXISTS (SELECT 1 FROM pragma_foreign_key_list('audit_log') WHERE "from"='pharmacy_id' AND "table"='pharmacies' AND "to"='id')
-            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_devices_pharmacy_status_created' AND tbl_name='devices')
-            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_invitations_pharmacy_expiry' AND tbl_name='invitations')
-            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_audit_pharmacy_created' AND tbl_name='audit_log')
-            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='registration_limits')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='ip_hash')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='window_started_at')
-            AND EXISTS (SELECT 1 FROM pragma_table_info('registration_limits') WHERE name='attempts')
-            AND NOT EXISTS (SELECT 1 FROM d1_migrations WHERE name='0002_multi_pharmacy.sql');
-          SQL
-          )
-          npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "$SQL" --config backend/wrangler.toml
-          VERIFY=$(npx --yes wrangler@4 d1 execute dictator-pharmacy --remote --command "SELECT name FROM d1_migrations WHERE name='0002_multi_pharmacy.sql'" --config backend/wrangler.toml)
-          printf '%s\\n' "$VERIFY"
-          grep -Fq '0002_multi_pharmacy.sql' <<<"$VERIFY" || { echo "::error::Existing schema did not satisfy every 0002 migration precondition; no migration was skipped."; exit 1; }
-      - name: Apply pending production D1 migrations
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-          npx --yes wrangler@4 d1 migrations apply dictator-pharmacy --remote --config backend/wrangler.toml
-      - name: Deploy Cloudflare Worker
-        run: npx --yes wrangler@4 deploy --config backend/wrangler.toml
-
-  publish-release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [assemble, backend-check, signing-validation, worker-deploy]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download verified signed APK
-        uses: actions/download-artifact@v4
-        with:
-          name: dictator-pharmacy-signed-validation
-          path: release
-      - name: Check whether v0.3.0 is already published
-        id: release_check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Publish initial signed release v0.3.0
-        if: steps.release_check.outputs.exists != 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.3.0
-          target_commitish: main
-          name: Dictator Pharmacy v0.3.0
-          body: |
-            Initial signed Android release.
-
-            - Arabic-first pharmacy management app.
-            - Egyptian medicine reference catalogue (CC BY 4.0).
-            - GitHub Releases in-app update checker with APK SHA-256 verification.
-            - Production D1 migrations 0001–0006 applied and Cloudflare Worker deployed.
-
-            Physical-device installation, multi-device acceptance, and update-over-existing-install testing are still required.
+            Physical-device update-over-existing-install testing is still required.
           files: release/app-release.apk
           draft: false
           prerelease: false
