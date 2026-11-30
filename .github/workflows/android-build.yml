@@ -264,8 +264,9 @@ jobs:
           body: |
             Signed Android update.
 
-            - Improved fallback and retry behavior for failed medicine package images.
-            - Live subcategory filtering against available medicine classification and use data.
+            - 83 exact catalogue-indexed offline medicine package photos plus the 23 pharmacy-site package photos.
+            - Exact catalogue photos take priority over stale remote image URLs.
+            - Subcategory filtering uses English therapeutic-class fragments instead of Arabic-label literal matching.
             - Existing pharmacy-site package photos remain the first-choice image source.
             - Existing app data and workflows are preserved.
 
