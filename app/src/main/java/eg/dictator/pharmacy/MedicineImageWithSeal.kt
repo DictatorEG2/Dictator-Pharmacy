@@ -8,6 +8,7 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -64,7 +65,6 @@ internal fun MedicineImageWithSeal(
         }
         // Search automatically only when no bundled/curated image is available.
         if (resolvedModel == null && !searchName.isNullOrBlank()) {
-            fallbackAttempted = true
             resolvedModel = searchCommonsPackageImage(appContext, searchName)
         }
     }
