@@ -117,3 +117,11 @@ Last updated: 2026-11-29
 - Latest build failure at commit 7935614 was a nullable commercialNameAr passed to the detail-image content description; normalized it with orEmpty().
 - Watermark implementation commit: 48fee4e. Nullable-description build fix commit: 0c1c549. Fresh Android CI validation is pending; no APK should be considered ready until both debug and signed release jobs pass.
 - The full pharmacy-site collector run 46306761845 was still running at last check; its artifact and category/product/image counts must be inspected before claiming collection success.
+
+## 2026-11-30 — explicit online medicine-photo search
+
+- Removed automatic Wikimedia lookup from the medicine-image display component. A missing photo now shows an explicit **بحث عن صورة** control instead of silently searching whenever a card is rendered.
+- Tapping the control searches Wikimedia Commons using the medicine's supplied commercial name; a returned image URL is handed to Coil, which downloads/displays it and can retain it in its normal image cache for later display.
+- The successful URL continues to use the existing per-medicine preference cache. If no candidate is found, the control reports that result and leaves the image blank rather than inventing a package photo.
+- This is an on-demand search, not a complete bulk download of all catalogue records. Commons title matching is still a candidate image, not proof of exact Egyptian pack/strength/manufacturer.
+- Code change is on `feature/name-only-medicine-catalogue`; Android CI/build and on-device layout behavior must be checked before calling this ready. No APK or Release is claimed by this commit.
