@@ -4,9 +4,11 @@ import android.content.Context
 import eg.dictator.pharmacy.data.MedicineReference
 
 /**
- * Pharmacy website package photos are bundled as offline Android assets at build time.
- * Website matches remain brand/strength/form/pack constrained; other conservative fallbacks
- * stay remote. Never broaden a match to an ingredient-only match: package identity matters.
+ * Exact catalogue-indexed offline package photos plus conservative static remote fallbacks.
+ *
+ * The local CC BY 4.0 map is keyed by exact catalogue record name; remote fallback matches
+ * remain brand/strength constrained. Do not broaden a match to an ingredient-only match:
+ * package identity matters. Attribution is kept in docs/MEDICINE_IMAGE_ATTRIBUTION.md.
  */
 internal object MedicinePackageImages {
     private data class Match(
@@ -48,22 +50,160 @@ internal object MedicinePackageImages {
         Match(setOf("linex", "لاينكس"), "", { it.contains("10") && it.contains("sachet") }, "https://cdn.supercommerce.io/tarshouby/uploads/42231-1754165377.jpg"),
         Match(setOf("zyrtec", "زيرتك"), "", { it.contains("drop") && it.contains("10") }, "https://cdn.supercommerce.io/tarshouby/uploads/121104-1-1720371911.jpg"),
         Match(setOf("zyrtec", "زيرتك"), "", { it.contains("10mg") || it.contains("10 mg") }, "https://cdn.supercommerce.io/tarshouby/uploads/118125-1-1720372063.jpg"),
-
+        Match(setOf("atarax", "اتاراكس"), "Atarax.JPG", accepts = { name ->
+            name.contains("25mg") || name.contains("25 mg") || name.contains("٢٥")
+        }),
+        Match(setOf("bactroban", "باكتروبان"), "Bactroban.JPG", accepts = { name ->
+            (name.contains("20mg") || name.contains("2%") || name.contains("20 mg") || name.contains("٢٪")) &&
+                (name.contains("ointment") || name.contains("مرهم") || name.contains("pomada"))
+        }),
+        Match(setOf("betadine", "بيتادين"), "Betadine.jpg", accepts = { name ->
+            (name.contains("30ml") || name.contains("30 ml") || name.contains("٣٠")) &&
+                (name.contains("solution") || name.contains("محلول"))
+        }),
+        Match(setOf("canesten", "كانستين"), "Canesten.jpg", accepts = { name ->
+            (name.contains("50g") || name.contains("50 g") || name.contains("٥٠")) &&
+                (name.contains("1%") || name.contains("1 %") || name.contains("١٪")) &&
+                (name.contains("cream") || name.contains("كريم"))
+        }),
+        Match(setOf("augmentin", "اوجمنتين", "أوجمنتين"), "Augmentin 1 g tbl.jpg", accepts = { name ->
+            (name.contains("875") && name.contains("125")) || name.contains("1g") ||
+                name.contains("1 g") || name.contains("1000mg") || name.contains("1000 mg")
+        }),
+        Match(setOf("betaserc", "بيتاسيرك"), "Betaserc 24 mg tbl.jpg", accepts = { name ->
+            name.contains("24mg") || name.contains("24 mg") || name.contains("٢٤")
+        }),
+        Match(setOf("buspar", "بوسبار"), "Buspar.jpg", accepts = { name ->
+            name.contains("10mg") || name.contains("10 mg") || name.contains("١٠")
+        }),
+        Match(setOf("avodart", "أفودارت", "افودارت"), "Avodart.jpg", accepts = { name ->
+            name.contains("0.5mg") || name.contains("0.5 mg") ||
+                name.contains("٠٫٥")
+        }),
+        Match(setOf("ciproxine", "سيبروكسين"), "Ciproxine 500.JPG", accepts = { name ->
+            name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
+        }),
+        Match(setOf("amlator", "أمليتور", "امليتور"), "Amlator 10-5 mg tbl.jpg", accepts = { name ->
+            (name.contains("10") && name.contains("5")) || name.contains("١٠") && name.contains("٥")
+        }),
+        Match(setOf("duphalac", "دوفالاك"), "Duphalac 200 ml.jpg", accepts = { name ->
+            name.contains("200ml") || name.contains("200 ml") || name.contains("٢٠٠")
+        }),
+        Match(setOf("fucicort", "فيوسيكورت"), "Fucicort 20 g crm.jpg", accepts = { name ->
+            (name.contains("20g") || name.contains("20 g") || name.contains("٢٠")) && (name.contains("cream") || name.contains("كريم") || name.contains("crm"))
+        }),
+        Match(setOf("fromilid", "فروميلد"), "Fromilid 500 mg tbl.jpg", accepts = { name ->
+            name.contains("500mg") || name.contains("500 mg") || name.contains("٥٠٠")
+        }),
+        Match(setOf("ebixa", "إيبيكسا", "ايبيكسا"), "Ebixa 20 mg tbl.jpg", accepts = { name ->
+            name.contains("20mg") || name.contains("20 mg") || name.contains("٢٠")
+        }),
+        // Manufacturer-hosted Egyptian pack photos (SEDICO).
+        Match(
+            setOf("spiromide", "سبيروميد", "سبيرومايد"),
+            "",
+            { name ->
+                (name.contains("50/20") || name.contains("50 / 20") ||
+                    (name.contains("50") && name.contains("20"))) &&
+                    (name.contains("10") || name.contains("١٠")) &&
+                    (name.contains("tab") || name.contains("قرص") || name.contains("اقراص") || name.contains("أقراص"))
+            },
+            "https://sedicopharma.com/_next/image?q=75&url=https%3A%2F%2Fcontrol-panel.sedicopharma.com%2Fuploads%2Fproducts%2Fen%2F1700735784.spiromide-english.png&w=640"
+        ),
+        Match(
+            setOf("visceralgine", "فيسرالجين", "فيسيرالجين"),
+            "",
+            { name ->
+                (name.contains("5mg") || name.contains("5 mg") || name.contains("٥")) &&
+                    (name.contains("2ml") || name.contains("2 ml") || name.contains("٢")) &&
+                    (name.contains("amp") || name.contains("امبول") || name.contains("أمبول"))
+            },
+            "https://sedicopharma.com/_next/image?q=75&url=https%3A%2F%2Fcontrol-panel.sedicopharma.com%2Fuploads%2Fproducts%2Fen%2F1700745535.viscralgine-amp-En.png&w=640"
+        ),
+        // Official EIPICO manufacturer pack image for Cetal 1000 mg tablets.
+        // This mapping is restricted to the 1000 mg / 15-tablet pack.
+        Match(
+            setOf("cetal", "سيتال"),
+            "",
+            { name ->
+                (name.contains("1000") || name.contains("١٠٠٠")) &&
+                    (name.contains("15") || name.contains("١٥")) &&
+                    (name.contains("tab") || name.contains("tablet") ||
+                        name.contains("قرص") || name.contains("اقراص") || name.contains("أقراص"))
+            },
+            "https://www.eipico.com.eg/DataImages/PRDS/Product_SmallImage455.png"
+        ),
+        Match(
+            setOf("toco", "توكو"),
+            "",
+            { name ->
+                (name.contains("1000") || name.contains("١٠٠٠")) &&
+                    (name.contains("20") || name.contains("٢٠")) &&
+                    (name.contains("cap") || name.contains("كبسول"))
+            },
+            "https://api.c0umyt3cda-pharmaove1-p1-public.model-t.cc.commerce.ondemand.com/medias/000000000000006278.jpg?context=bWFzdGVyfGltYWdlc3wzNjEzMzB8aW1hZ2UvanBlZ3xhREJpTDJneE15OHhNRGc1TmpRMk1qUTNPVE01TUM4d01EQXdNREF3TURBd01EQXdNRFl5TnpndWFuQm58ZWZmOGRjYTUyMjM2MDk4YWNkNDZiNDc0MzExZjU2MzJiMmNhMDMzOGZjOGZhZTQ5ZmVlYmFkMzg0Y2Y5YmFmMA"
+        )
     )
 
-    fun isPharmacySiteImage(image: String?): Boolean =
-        image?.startsWith("file:///android_asset/pharmacy_site_images/") == true
+    private data class DatasetImage(val catalogueName: String, val assetFile: String)
 
-    fun forReference(@Suppress("UNUSED_PARAMETER") context: Context, reference: MedicineReference): String? =
-        find(listOf(reference.commercialNameEn, reference.commercialNameAr))
+    @Volatile
+    private var datasetImageCache: List<DatasetImage>? = null
 
-    fun forName(@Suppress("UNUSED_PARAMETER") context: Context, name: String): String? =
-        find(listOf(name) + name.split('/'))
+    fun forReference(context: Context, reference: MedicineReference): String? =
+        datasetImage(context, reference.commercialNameEn)
+            ?: find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
+    fun forName(context: Context, name: String): String? =
+        datasetImage(context, name) ?: find(listOf(name) + name.split('/'))
+
+    // Compatibility overloads retain the previously curated remote-photo resolver.
     fun forReference(reference: MedicineReference): String? =
         find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
     fun forName(name: String): String? = find(listOf(name) + name.split('/'))
+
+    fun isDatasetImage(image: String?): Boolean =
+        image?.startsWith("file:///android_asset/medicine_images/") == true
+
+    fun isPharmacySiteImage(image: String?): Boolean =
+        image?.startsWith("file:///android_asset/pharmacy_site_images/") == true
+
+    private fun datasetImage(context: Context, value: String): String? {
+        val key = catalogueKey(value)
+        if (key.isBlank()) return null
+        val match = datasetImages(context).firstOrNull { catalogueKey(it.catalogueName) == key }
+            ?: return null
+        return "file:///android_asset/medicine_images/${match.assetFile}"
+    }
+
+    private fun datasetImages(context: Context): List<DatasetImage> {
+        datasetImageCache?.let { return it }
+        synchronized(this) {
+            datasetImageCache?.let { return it }
+            val loaded = try {
+                context.applicationContext.assets.open("medicine-package-image-map.csv")
+                    .bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.drop(1).mapNotNull { line ->
+                            val cells = line.split(',', limit = 3)
+                            if (cells.size != 3) null
+                            else DatasetImage(cells[1].trim(), imageFileName(cells[0].trim()))
+                        }.toList()
+                    }
+            } catch (_: Exception) {
+                emptyList()
+            }
+            datasetImageCache = loaded
+            return loaded
+        }
+    }
+
+    private fun imageFileName(label: String): String =
+        label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(80) + ".jpg"
+
+    private fun catalogueKey(value: String): String =
+        value.lowercase().replace(Regex("[^a-z0-9]+"), " ")
+            .trim().replace(Regex("\\s+"), " ")
 
     private fun find(names: List<String>): String? {
         val candidates = names.map(::normalizeMedicineQuery).filter { it.isNotBlank() }

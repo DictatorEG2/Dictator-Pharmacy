@@ -247,7 +247,7 @@ internal class PharmacyViewModel(
     val searchText = MutableStateFlow("")
     private val referencePage = MutableStateFlow(0)
     private val categoryFilter = MutableStateFlow<String?>(null)
-    private val subcategoryFilter = MutableStateFlow<String?>(null)
+    private val subcategoryFilter = MutableStateFlow<List<String>?>(null)
     fun setCategoryFilter(value: String?) {
         referencePage.value = 0
         categoryFilter.value = value
@@ -255,7 +255,7 @@ internal class PharmacyViewModel(
     }
     fun setSubcategoryFilter(value: String?) {
         referencePage.value = 0
-        subcategoryFilter.value = value
+        subcategoryFilter.value = value?.let(::websiteMedicineSubcategorySearchTerms)
     }
     fun setSearchText(value: String) {
         referencePage.value = 0
@@ -267,11 +267,21 @@ internal class PharmacyViewModel(
     }.flatMapLatest { values ->
         val query = values[0] as String
         val category = values[1] as String?
-        val subcategory = values[2] as String?
+        val subcategory = values[2] as List<String>?
         val page = values[3] as Int
         val normalized = normalizeMedicineQuery(query)
         when {
-            subcategory != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteSubcategory(subcategory, limit = 20, offset = page * 20)
+            subcategory != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteSubcategory(
+                term1 = subcategory.getOrNull(0).orEmpty(),
+                term2 = subcategory.getOrNull(1).orEmpty(),
+                term3 = subcategory.getOrNull(2).orEmpty(),
+                term4 = subcategory.getOrNull(3).orEmpty(),
+                term5 = subcategory.getOrNull(4).orEmpty(),
+                term6 = subcategory.getOrNull(5).orEmpty(),
+                term7 = subcategory.getOrNull(6).orEmpty(),
+                term8 = subcategory.getOrNull(7).orEmpty(),
+                limit = 20, offset = page * 20
+            )
             category != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteCategory(category, limit = 20, offset = page * 20)
             normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
             else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20).flatMapLatest { exact ->

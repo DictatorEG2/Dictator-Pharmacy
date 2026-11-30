@@ -1,51 +1,32 @@
-# Pharmacy website package images
+# Medicine package image sources and attribution
 
-## Approved source and scope
+The app uses two approved package-photo sources. These are partial verified mappings, not a promise that every medicine in the 27,617-record catalogue has a photograph.
 
-The package photos used by the Android app are collected from the Al-Abdellatif Altarshouby Pharmacy website's own CDN:
+## 1. Al-Abdellatif Altarshouby Pharmacy website
 
 - Product site: https://alabdellatif-tarshouby.com/en/product/medications
 - Image host: https://cdn.supercommerce.io/tarshouby/uploads/
-- The pharmacy owner has authorized use of these images for this app (as confirmed by the app owner).
+- The pharmacy owner authorized use of these images for this app, as confirmed by the app owner.
+- 23 unique package-photo mappings are retained from the website collection.
 
-The website collector artifact contained 27 named package-image candidates, including duplicate captures. The current curated app resolver contains **23 unique product-image URLs**. Decorative assets, placeholders, logos, and unrelated product images are not mapped to medicines.
+The build-time downloader accepts only the approved CDN host, verifies each image, and packages the photos under `assets/pharmacy_site_images/`. The resolver uses the bundled Android assets so these images do not require a network connection at display time.
 
-## Offline bundling
+## 2. CC BY 4.0 pharmaceutical package dataset
 
-`tools/download_pharmacy_site_package_images.py` reads the 23 approved CDN URLs directly from `MedicinePackageImages.kt`, rejects any other host, downloads the originals, verifies that each file is a readable image, and writes a SHA-256 manifest under `app/src/main/assets/pharmacy-site-image-manifest.json`.
+The app also bundles 83 package photos from:
 
-The Android build and signed-release workflows run this downloader before compilation. The app resolver uses `file:///android_asset/pharmacy_site_images/...` for these pharmacy-hosted images, so the 23 mapped product photos are packaged inside the APK and do not require a network connection at display time.
+Esraa Abdelmaksoud, Ahmed Gadallah, and Ahmed Asad, “Mobile-Captured Pharmaceutical Medication Packages” (2022), Mendeley Data, Version 1, DOI: 10.17632/bjy2svvmn8.1.
 
-The approved pharmacy seal remains a separate UI overlay. It does not alter, obscure, or replace the medicine manufacturer's printed branding.
+License: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
 
-## Current verified product mappings
+The 83 mappings are indexed by exact Egyptian catalogue record ID and exact English catalogue name. The verification script checks every ID/name pair against the current 27,617-record catalogue and checks that every corresponding image asset exists. Images are resized to a maximum of 850 px and recompressed as JPEG for Android. The source photo is not altered by the separate pharmacy seal overlay.
 
-- Panadol Joint 24 ER tablets
-- Augmentin 62.5 mg/ml infant drops 20 ml
-- Augmentin Duo 228 mg/5 ml 70 ml
-- Panadol Cold & Flu 10 sachets
-- Augmentin ES 600 mg/5 ml 75 ml
-- Augmentin 312.5 mg/5 ml 80 ml
-- Augmentin 625 mg 10 tablets
-- Controloc 20 mg 14 tablets
-- Augmentin 457 mg/5 ml 70 ml
-- Augmentin 1 g 14 tablets
-- Otrivin Baby saline 15 ml
-- Panadol Cold & Flu Day 24 tablets
-- Otrivin 0.05% infant drops 15 ml
-- Otrivin 0.1% adult drops 15 ml
-- Panadol Advance 500 mg 48 tablets
-- Voltaren 1% Emulgel 25 g
-- Voltaren 1% Emulgel 100 g
-- Voltaren Emulgel 50 g
-- Panadol Acute Head Cold 20 tablets
-- Epirizine oral drops 10 ml
-- Linex 10 sachets 1.5 g
-- Zyrtec oral drops 10 ml
-- Zyrtec 10 mg 20 tablets
+## App behavior and limits
 
-## Important limits
+- Exact catalogue-indexed offline photos are preferred over stale saved remote URLs.
+- User-selected local content/file images are preserved.
+- The pharmacy website photos are bundled offline as well.
+- Unmapped medicines do not receive a guessed package photo. They may show a conservative online candidate or the neutral no-image state.
+- The 83 dataset mappings and 23 pharmacy-site mappings may overlap; they are not necessarily 106 unique medicines.
 
-These 23 mappings are the exact website-derived image set currently integrated; they are not a claim that every medicine in the full Egyptian reference catalogue has a product photo. Products without one of these 23 exact approved mappings show the neutral no-image state. The app no longer searches Wikimedia or uses manufacturer/catalogue/third-party photo mappings for medicine packages.
-
-The downloader verifies source host, image readability, dimensions, unique filenames, and exact count. The signed-release workflow additionally verifies that all 23 files are inside the final APK and checks the APK signature.
+The Android build downloads and verifies both sources before compilation. Signed-APK verification checks for all 23 pharmacy-site images, the image-map CSV, and all 83 dataset images. The approved pharmacy seal remains a separate UI overlay and does not replace the medicine manufacturer's printed branding.

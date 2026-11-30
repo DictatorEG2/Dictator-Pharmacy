@@ -176,3 +176,21 @@ Last updated: 2026-11-29
 - PR #14 CI passed: Android debug build, signed release APK build/signature validation, backend checks, and pharmacy website image asset validation.
 - Release publication is pending the main-branch workflow. The 0.3.9 APK must not be treated as available until the release workflow confirms the signed artifact is published.
 - Subcategory filters are now operational against literal drugClass/uses text; comprehensive subgroup coverage still requires a verified product-to-subcategory mapping.
+
+
+## 2026-11-30 — Restore exact package photos and improve subcategory matching
+
+- Restored the 83-photo CC BY 4.0 Mendeley package set, indexed by exact Egyptian catalogue record ID and exact English catalogue name. Build jobs download, verify, and bundle all 83 photos; APK verification checks the embedded count.
+- Retained the 23 approved Al-Abdellatif pharmacy CDN package photos and bundle them offline as Android assets.
+- The image resolver prioritizes exact catalogue package photos over stale saved remote URLs while preserving user-selected local content/file images.
+- Replaced Arabic-label literal subcategory search with specific English therapeutic-class fragments matched against the reference catalogue classification and use fields. Pagination remains 20 records. Unsupported categories remain empty rather than inventing assignments.
+- Physical-device verification of the new APK is still required; no claim is made that every medicine has a photo or every website subgroup has matching records.
+
+
+## 2026-11-30 — automatic online package-photo lookup update (v0.4.0)
+- Medicine search cards and medicine details now try an online image lookup when no verified bundled/local package photo is available; both English and Arabic commercial names are attempted separately.
+- The lookup is lazy per visible medicine, not a bulk download of the full catalogue. Coil handles image loading/cache; successful lookup URLs are also retained in app preferences.
+- Online candidates must match the leading product-name token and a majority of meaningful name/strength tokens in the Commons file title. This reduces unrelated matches but cannot prove exact Egyptian pack identity; no candidate is guaranteed for every medicine.
+- Existing user-selected local photos remain preferred. Exact bundled package photos remain preferred over generic online candidates.
+- Android version bumped to 0.4.0 (versionCode 13). CI APK verification now counts only actual files under the bundled pharmacy-site image directory, avoiding a directory-entry false count.
+- Physical-device testing is still required to confirm network lookup and image rendering on-device. Do not claim every catalogue item has a verified package photo.

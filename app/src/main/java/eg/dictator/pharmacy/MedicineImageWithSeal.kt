@@ -172,53 +172,65 @@ internal fun MedicineImageWithSeal(
 
 
 /**
- * Last-resort online package-photo lookup for catalogue entries without a curated/local photo.
- * Only Wikimedia Commons files whose title contains the medicine's leading trade-name token
- * are accepted. Successful URLs are persisted so Coil can keep its normal disk cache/offline copy.
+ * Online fallback for medicines without a bundled exact package photo.
+ * English and Arabic trade names are tried separately. Candidates must match the
+ * leading brand token and the strength/name tokens; generic drug illustrations are rejected.
  */
 private suspend fun searchCommonsPackageImage(context: Context, rawName: String, forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
-    val query = rawName.trim().replace(Regex("\\s+"), " ").take(100)
-    if (query.length < 3) return@withContext null
+    val variants = rawName.split("|").map { it.trim().replace(Regex("\\s+"), " ").take(100) }
+        .filter { it.length >= 3 }.distinct()
+    if (variants.isEmpty()) return@withContext null
     try {
-        // Unicode-aware versioned key prevents all-Arabic names colliding.
-        val key = "v2_" + query.lowercase().hashCode().toUInt().toString(16)
+        val key = "v3_" + rawName.lowercase().hashCode().toUInt().toString(16)
         val prefs = context.getSharedPreferences("medicine_package_photo_cache", Context.MODE_PRIVATE)
         if (forceRefresh) prefs.edit().remove(key).apply()
         if (!forceRefresh) prefs.getString(key, null)?.takeIf { it.startsWith("https://") }?.let {
             return@withContext it
         }
-        val url = URL(
-            "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
-                "&gsrnamespace=6&gsrlimit=12&gsrsearch=" +
-                Uri.encode(query) +
-                "&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json"
-        )
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 7000
-            readTimeout = 9000
-            setRequestProperty("User-Agent", "DictatorPharmacy/0.3 (medicine package image lookup)")
-        }
-        if (connection.responseCode !in 200..299) {
+        val ignored = setOf("medicine", "medicines", "tablet", "tablets", "capsule", "capsules",
+            "package", "packaging", "photo", "image", "drug", "drugs", "mg", "ml", "tab", "cap")
+        for (query in variants) {
+            val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.length >= 3 && it !in ignored }
+            if (tokens.isEmpty()) continue
+            val url = URL(
+                "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+                    "&gsrnamespace=6&gsrlimit=30&gsrsearch=" + Uri.encode(query + " medicine") +
+                    "&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json"
+            )
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 10000
+                setRequestProperty("User-Agent", "DictatorPharmacy/0.4 (medicine package image lookup)")
+            }
+            if (connection.responseCode !in 200..299) {
+                connection.disconnect()
+                continue
+            }
+            val json = connection.inputStream.bufferedReader().use { it.readText() }
             connection.disconnect()
-            return@withContext null
+            val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages") ?: continue
+            val brandToken = tokens.first()
+            val requiredMatches = if (tokens.size <= 2) tokens.size else (tokens.size + 1) / 2
+            val candidate = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
+                .mapNotNull { page ->
+                    val title = page.optString("title").lowercase()
+                    val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
+                    val thumb = info?.optString("thumburl").orEmpty()
+                    val mime = info?.optString("mime").orEmpty()
+                    val matched = tokens.count { title.contains(it) }
+                    if (thumb.startsWith("https://") && mime.startsWith("image/") &&
+                        title.contains(brandToken) && matched >= requiredMatches) {
+                        Triple(thumb, matched, title.length)
+                    } else null
+                }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third })
+                .firstOrNull()?.first
+            if (candidate != null) {
+                prefs.edit().putString(key, candidate).apply()
+                return@withContext candidate
+            }
         }
-        val json = connection.inputStream.bufferedReader().use { it.readText() }
-        connection.disconnect()
-        val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
-            ?: return@withContext null
-        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 4 && it !in setOf("medicine", "tablet", "tablets", "package") }
-        if (tokens.isEmpty()) return@withContext null
-        val candidates = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
-            .mapNotNull { page ->
-                val title = page.optString("title").lowercase()
-                val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
-                val thumb = info?.optString("thumburl").orEmpty()
-                val mime = info?.optString("mime").orEmpty()
-                val matches = tokens.count { title.contains(it) }
-                if (thumb.startsWith("https://") && mime.startsWith("image/") && matches > 0) Triple(thumb, matches, title.length) else null
-            }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).toList()
-        candidates.firstOrNull()?.first?.also { imageUrl -> prefs.edit().putString(key, imageUrl).apply() }
+        null
     } catch (_: Exception) {
         null
     }
