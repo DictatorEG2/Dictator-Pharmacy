@@ -172,16 +172,16 @@ internal fun MedicineImageWithSeal(
 
 
 /**
- * Last-resort online package-photo lookup for catalogue entries without a curated/local photo.
- * Only Wikimedia Commons files whose title contains the medicine's leading trade-name token
- * are accepted. Successful URLs are persisted so Coil can keep its normal disk cache/offline copy.
+ * Online fallback for a medicine with no verified bundled package photo.
+ * Search terms include the commercial name and strength/form when present. A result is
+ * accepted only when its file title matches the leading brand token and most meaningful
+ * query tokens; generic medicine illustrations are deliberately rejected.
  */
 private suspend fun searchCommonsPackageImage(context: Context, rawName: String, forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
-    val query = rawName.trim().replace(Regex("\\s+"), " ").take(100)
+    val query = rawName.trim().replace(Regex("\\s+"), " ").take(140)
     if (query.length < 3) return@withContext null
     try {
-        // Unicode-aware versioned key prevents all-Arabic names colliding.
-        val key = "v2_" + query.lowercase().hashCode().toUInt().toString(16)
+        val key = "v3_" + query.lowercase().hashCode().toUInt().toString(16)
         val prefs = context.getSharedPreferences("medicine_package_photo_cache", Context.MODE_PRIVATE)
         if (forceRefresh) prefs.edit().remove(key).apply()
         if (!forceRefresh) prefs.getString(key, null)?.takeIf { it.startsWith("https://") }?.let {
@@ -189,16 +189,17 @@ private suspend fun searchCommonsPackageImage(context: Context, rawName: String,
         }
         val url = URL(
             "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
-                "&gsrnamespace=6&gsrlimit=12&gsrsearch=" +
-                Uri.encode(query) +
+                "&gsrnamespace=6&gsrlimit=30&gsrsearch=" +
+                Uri.encode(query + " medicine") +
                 "&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json"
         )
         val connection = (url.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 7000
-            readTimeout = 9000
-            setRequestProperty("User-Agent", "DictatorPharmacy/0.3 (medicine package image lookup)")
+            connectTimeout = 8000
+            readTimeout = 10000
+            setRequestProperty("User-Agent", "DictatorPharmacy/0.4 (medicine package image lookup; contact: app)")
         }
-        if (connection.responseCode !in 200..299) {
+        val responseCode = connection.responseCode
+        if (responseCode !in 200..299) {
             connection.disconnect()
             return@withContext null
         }
@@ -206,19 +207,30 @@ private suspend fun searchCommonsPackageImage(context: Context, rawName: String,
         connection.disconnect()
         val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages")
             ?: return@withContext null
+        val ignored = setOf("medicine", "medicines", "tablet", "tablets", "capsule", "capsules",
+            "package", "packaging", "photo", "image", "drug", "drugs", "mg", "ml", "tab", "cap")
         val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 4 && it !in setOf("medicine", "tablet", "tablets", "package") }
+            .filter { it.length >= 3 && it !in ignored }
         if (tokens.isEmpty()) return@withContext null
+        val brandToken = tokens.first()
         val candidates = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
             .mapNotNull { page ->
                 val title = page.optString("title").lowercase()
                 val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
                 val thumb = info?.optString("thumburl").orEmpty()
                 val mime = info?.optString("mime").orEmpty()
-                val matches = tokens.count { title.contains(it) }
-                if (thumb.startsWith("https://") && mime.startsWith("image/") && matches > 0) Triple(thumb, matches, title.length) else null
-            }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).toList()
-        candidates.firstOrNull()?.first?.also { imageUrl -> prefs.edit().putString(key, imageUrl).apply() }
+                val matched = tokens.count { title.contains(it) }
+                val brandMatches = title.contains(brandToken)
+                val requiredMatches = if (tokens.size <= 2) tokens.size else (tokens.size + 1) / 2
+                if (thumb.startsWith("https://") && mime.startsWith("image/") &&
+                    brandMatches && matched >= requiredMatches) {
+                    Triple(thumb, matched, title.length)
+                } else null
+            }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }
+                .thenBy { it.third })
+        candidates.firstOrNull()?.first?.also { imageUrl ->
+            prefs.edit().putString(key, imageUrl).apply()
+        }
     } catch (_: Exception) {
         null
     }
