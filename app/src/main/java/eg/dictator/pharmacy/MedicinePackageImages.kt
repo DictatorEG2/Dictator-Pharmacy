@@ -116,13 +116,13 @@ internal object MedicinePackageImages {
         )
     )
 
-    private data class DatasetImage(val catalogueName: String, val assetFile: String)
+    private data class DatasetImage(val catalogueRecordId: Int, val catalogueName: String, val assetFile: String)
 
     @Volatile
     private var datasetImageCache: List<DatasetImage>? = null
 
     fun forReference(context: Context, reference: MedicineReference): String? =
-        datasetImage(context, reference.commercialNameEn)
+        datasetImage(context, reference)
             ?: find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
     fun forName(context: Context, name: String): String? =
@@ -136,6 +136,15 @@ internal object MedicinePackageImages {
 
     fun isDatasetImage(image: String?): Boolean =
         image?.startsWith("file:///android_asset/medicine_images/") == true
+
+    private fun datasetImage(context: Context, reference: MedicineReference): String? {
+        // The manifest is verified against the same catalogue during every Android build.
+        // Resolve by its stable primary key so punctuation/spacing changes in display names
+        // cannot hide an otherwise exact, already-verified package photo.
+        val match = datasetImages(context).firstOrNull { it.catalogueRecordId == reference.id }
+            ?: return null
+        return "file:///android_asset/medicine_images/${match.assetFile}"
+    }
 
     private fun datasetImage(context: Context, value: String): String? {
         val key = catalogueKey(value)
@@ -155,7 +164,9 @@ internal object MedicinePackageImages {
                         lines.drop(1).mapNotNull { line ->
                             val cells = line.split(',', limit = 3)
                             if (cells.size != 3) null
-                            else DatasetImage(cells[1].trim(), imageFileName(cells[0].trim()))
+                            else cells[2].trim().toIntOrNull()?.let { id ->
+                                DatasetImage(id, cells[1].trim(), imageFileName(cells[0].trim()))
+                            }
                         }.toList()
                     }
             } catch (_: Exception) {
