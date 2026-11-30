@@ -2,8 +2,8 @@ package eg.dictator.pharmacy
 
 /**
  * The 23 main groups and 103 subgroups captured from the pharmacy website.
- * Subgroups are navigation labels; the Egyptian reference catalogue does not
- * currently carry the website's per-product subgroup IDs.
+ * Subgroup filters use specific English therapeutic-class fragments from the
+ * Egyptian reference catalogue because its description field is not Arabic.
  */
 internal data class WebsiteMedicineCategory(
     val key: String,
