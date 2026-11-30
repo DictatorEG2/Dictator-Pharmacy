@@ -20,6 +20,16 @@ import java.net.URL
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.align
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -43,6 +53,9 @@ internal fun MedicineImageWithSeal(
 ) {
     val appContext = LocalContext.current.applicationContext
     var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
+    var searching by remember(model, searchName) { mutableStateOf(false) }
+    var searchMessage by remember(model, searchName) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(model, searchName) {
         // Decode bundled Android assets directly. This avoids relying on Coil's URI
         // fetcher for file:///android_asset paths, which can leave a blank image view.
@@ -58,11 +71,6 @@ internal fun MedicineImageWithSeal(
         } else {
             model
         }
-        // If a bundled asset cannot be decoded (or no local/curated image exists),
-        // try the existing conservative online fallback instead of leaving a blank box.
-        if (resolvedModel == null && !searchName.isNullOrBlank()) {
-            resolvedModel = searchCommonsPackageImage(appContext, searchName)
-        }
     }
     Box(modifier) {
         AsyncImage(
@@ -71,6 +79,31 @@ internal fun MedicineImageWithSeal(
             modifier = Modifier.fillMaxSize(),
             contentScale = contentScale
         )
+        if (resolvedModel == null && !searchName.isNullOrBlank()) {
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Button(
+                    enabled = !searching,
+                    onClick = {
+                        scope.launch {
+                            searching = true
+                            searchMessage = null
+                            val found = searchCommonsPackageImage(appContext, searchName)
+                            if (found != null) resolvedModel = found
+                            else searchMessage = "لم يتم العثور على صورة"
+                            searching = false
+                        }
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF183B4E))
+                ) {
+                    Text(if (searching) "جارٍ البحث..." else "بحث عن صورة")
+                }
+                searchMessage?.let { Text(it, color = Color(0xFFB3261E)) }
+            }
+        }
         Canvas(Modifier.fillMaxSize()) {
             // The pharmacy mark is a translucent overlay; the original medicine
             // packaging and manufacturer marks remain completely untouched.
