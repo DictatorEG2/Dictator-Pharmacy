@@ -531,7 +531,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                     contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr,
                                     modifier = Modifier.size(68.dp),
                                     contentScale = ContentScale.Fit,
-                                    searchName = listOf(reference.commercialNameEn, reference.commercialNameAr, reference.manufacturer).filter { it.isNotBlank() }.joinToString(" ")
+                                    searchName = listOf(reference.commercialNameEn, reference.commercialNameAr).filter { it.isNotBlank() }.joinToString(" | ")
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -698,7 +698,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
             title = { Text(reference.commercialNameAr.orEmpty().ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(), modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = listOf(reference.commercialNameEn.orEmpty(), reference.commercialNameAr.orEmpty(), reference.manufacturer.orEmpty()).filter { it.isNotBlank() }.joinToString(" "))
+                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(), modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = listOf(reference.commercialNameEn.orEmpty(), reference.commercialNameAr.orEmpty()).filter { it.isNotBlank() }.joinToString(" | "))
                     Text(reference.commercialNameEn.orEmpty(), color = Muted, style = MaterialTheme.typography.titleSmall)
                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
                     if (reference.manufacturer.orEmpty().isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer.orEmpty())
