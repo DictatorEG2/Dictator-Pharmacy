@@ -63,16 +63,23 @@ abstract class MedicineDao {
         SELECT id, commercialNameEn, commercialNameAr, scientificName, manufacturer,
                drugClass, route, priceEgp, barcode, uses
         FROM medicine_reference
-        WHERE LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:subcategory) || '%'
-           OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:subcategory) || '%'
+        WHERE
+            (:term1 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term1) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term1) || '%'))
+            OR (:term2 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term2) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term2) || '%'))
+            OR (:term3 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term3) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term3) || '%'))
+            OR (:term4 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term4) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term4) || '%'))
+            OR (:term5 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term5) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term5) || '%'))
+            OR (:term6 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term6) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term6) || '%'))
+            OR (:term7 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term7) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term7) || '%'))
+            OR (:term8 != '' AND (LOWER(COALESCE(drugClass, '')) LIKE '%' || LOWER(:term8) || '%' OR LOWER(COALESCE(uses, '')) LIKE '%' || LOWER(:term8) || '%'))
         ORDER BY commercialNameAr COLLATE NOCASE
         LIMIT :limit OFFSET :offset
     """)
     abstract fun searchMedicineReferenceWebsiteSubcategory(
-        subcategory: String,
-        limit: Int = 20,
-        offset: Int = 0
-    ): Flow<List<MedicineReference>>
+        term1: String, term2: String, term3: String, term4: String,
+        term5: String, term6: String, term7: String, term8: String,
+        limit: Int = 20, offset: Int = 0
+    ): Flow<List<MedicineReference>>: Flow<List<MedicineReference>>
 
     @Query("SELECT id, commercialNameEn, commercialNameAr, scientificName, manufacturer, drugClass, route, priceEgp, barcode, uses FROM medicine_reference WHERE CASE :category WHEN 'cardiovascular' THEN (LOWER(drugClass) LIKE '%cardio%' OR LOWER(drugClass) LIKE '%heart%' OR LOWER(drugClass) LIKE '%blood%' OR LOWER(uses) LIKE '%القلب%' OR LOWER(uses) LIKE '%الضغط%') WHEN 'neurological' THEN (LOWER(drugClass) LIKE '%neuro%' OR LOWER(drugClass) LIKE '%nervous%' OR LOWER(uses) LIKE '%الأعصاب%' OR LOWER(uses) LIKE '%الصرع%') WHEN 'digestive' THEN (LOWER(drugClass) LIKE '%digest%' OR LOWER(drugClass) LIKE '%gastro%' OR LOWER(uses) LIKE '%الهضم%' OR LOWER(uses) LIKE '%المعدة%') WHEN 'diabetes' THEN (LOWER(drugClass) LIKE '%diabet%' OR LOWER(uses) LIKE '%السكري%' OR LOWER(uses) LIKE '%الأنسولين%') WHEN 'respiratory' THEN (LOWER(drugClass) LIKE '%respir%' OR LOWER(drugClass) LIKE '%asthma%' OR LOWER(uses) LIKE '%الربو%' OR LOWER(uses) LIKE '%التنفس%') WHEN 'allergy' THEN (LOWER(drugClass) LIKE '%allerg%' OR LOWER(uses) LIKE '%الحساسية%') WHEN 'cold' THEN (LOWER(drugClass) LIKE '%cold%' OR LOWER(drugClass) LIKE '%cough%' OR LOWER(uses) LIKE '%البرد%' OR LOWER(uses) LIKE '%الكحة%') WHEN 'antimicrobial' THEN (LOWER(drugClass) LIKE '%antimicrobial%' OR LOWER(drugClass) LIKE '%antibiot%' OR LOWER(drugClass) LIKE '%antibacterial%' OR LOWER(drugClass) LIKE '%antifungal%' OR LOWER(uses) LIKE '%البكتيريا%') WHEN 'eye' THEN (LOWER(drugClass) LIKE '%eye%' OR LOWER(drugClass) LIKE '%ear%' OR LOWER(uses) LIKE '%العين%' OR LOWER(uses) LIKE '%الأذن%') WHEN 'dermatology' THEN (LOWER(drugClass) LIKE '%skin%' OR LOWER(drugClass) LIKE '%dermat%' OR LOWER(uses) LIKE '%الجلد%' OR LOWER(uses) LIKE '%الحروق%') WHEN 'women' THEN (LOWER(drugClass) LIKE '%women%' OR LOWER(drugClass) LIKE '%gyne%' OR LOWER(uses) LIKE '%المرأة%' OR LOWER(uses) LIKE '%الحمل%') WHEN 'urinary' THEN (LOWER(drugClass) LIKE '%urinar%' OR LOWER(drugClass) LIKE '%renal%' OR LOWER(uses) LIKE '%الكلى%' OR LOWER(uses) LIKE '%المسالك%') WHEN 'bone' THEN (LOWER(drugClass) LIKE '%bone%' OR LOWER(drugClass) LIKE '%joint%' OR LOWER(uses) LIKE '%العظام%' OR LOWER(uses) LIKE '%المفاصل%') WHEN 'oncology' THEN (LOWER(drugClass) LIKE '%oncolog%' OR LOWER(drugClass) LIKE '%antineoplastic%' OR LOWER(uses) LIKE '%الأورام%' OR LOWER(uses) LIKE '%السرطان%') WHEN 'vitamins' THEN (LOWER(drugClass) LIKE '%vitamin%' OR LOWER(drugClass) LIKE '%supplement%' OR LOWER(uses) LIKE '%فيتامين%' OR LOWER(uses) LIKE '%المكملات%') ELSE 0 END ORDER BY commercialNameAr COLLATE NOCASE LIMIT :limit OFFSET :offset")
     abstract fun searchMedicineReferenceCategory(category: String, limit: Int = 20, offset: Int = 0): Flow<List<MedicineReference>>
