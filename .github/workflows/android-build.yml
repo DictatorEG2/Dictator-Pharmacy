@@ -136,7 +136,10 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/pharmacy_site_images/'
           IMAGE_COUNT=$(unzip -l "$APK" | grep -c 'assets/pharmacy_site_images/')
           test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
-          unzip -Z1 "$APK" | grep -q '^assets/medicine-package-image-map.csv
+          unzip -Z1 "$APK" | grep -q '^assets/medicine-package-image-map.csv$'
+          DATASET_IMAGE_COUNT=$(unzip -Z1 "$APK" | grep -Ec '^assets/medicine_images/[^/]+\.jpg$')
+          test "$DATASET_IMAGE_COUNT" -eq 83 || { echo "::error::Expected 83 exact-match catalogue photos, found $DATASET_IMAGE_COUNT"; exit 1; }
+          sha256sum "$APK"
       - name: Upload verified signed APK for private testing
         uses: actions/upload-artifact@v4
         with:
