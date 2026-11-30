@@ -135,7 +135,7 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q 'assets/pharmacy_site_images/'
-          IMAGE_COUNT=$(unzip -Z1 "$APK" | grep -Ec '^assets/pharmacy_site_images/[^/]+
+          IMAGE_COUNT=$(unzip -Z1 "$APK" | grep -c 'assets/pharmacy_site_images/.*[.]')
           test "$IMAGE_COUNT" -eq 23 || { echo "::error::Expected 23 bundled pharmacy-site package photos, found $IMAGE_COUNT"; exit 1; }
           unzip -Z1 "$APK" | grep -q '^assets/medicine-package-image-map.csv$'
           DATASET_IMAGE_COUNT=$(unzip -Z1 "$APK" | grep -Ec '^assets/medicine_images/[^/]+\.jpg$')
