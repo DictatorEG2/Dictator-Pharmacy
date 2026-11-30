@@ -150,3 +150,12 @@ Last updated: 2026-11-29
 - Android debug and signed-release workflows now require exactly 23 pharmacy-site image assets inside the APK; release notes no longer claim 83 third-party images.
 - Version advanced to 0.3.7 / versionCode 10 for the corrective release. Do not publish until debug, signed APK, signature, backend, and 23-image-in-APK checks pass.
 - The existing v0.3.6 release remains published and is not overwritten. It must be treated as superseded by the corrected v0.3.7 release.
+
+
+## 2026-11-30 — automatic online photo fallback (0.3.8)
+- Restored automatic Wikimedia Commons lookup only when a medicine has no bundled/curated package photo; the existing pharmacy-site image mappings remain first priority.
+- Search uses the medicine's commercial display name, downloads/displays a candidate through Coil, and stores the successful URL in app preferences for later use. Coil handles image byte caching.
+- This is on-demand lookup when a medicine card/detail is displayed, not a bulk download of every medicine. Commons title matches are candidates and may not represent the exact Egyptian strength, pack size, or manufacturer; do not label them as verified package matches.
+- No screen layout, inventory, or database behavior was changed. The existing pharmacy seal overlay is retained.
+- Bumped versionName to 0.3.8 and versionCode to 11 so the GitHub Releases updater can offer this build as an in-place update after the PR is merged and the signed release workflow succeeds.
+- Validate Android debug build, signed APK build/signature, and the existing 23 pharmacy-site bundled image checks before publishing. No release is claimed until the main-branch publish workflow completes.
