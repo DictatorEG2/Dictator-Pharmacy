@@ -277,3 +277,11 @@ Last updated: 2026-11-29
 - Existing pending requests created by older app versions have no pre-issued device credential and should be resubmitted using a fresh invitation on the updated app.
 - Secondary-photo-source research: added Al-Saeed Pharmacies (Egypt) as a fallback through its public WooCommerce Store API. The resolver accepts only close product-title matches and image URLs hosted on the pharmacy's own domain; it checks strength/pack numbers through the same strict product-name matcher. A live CI smoke test checks that Panadol Joint 24 returns and downloads a real pharmacy-hosted image. The Egyptian Drug Authority's public EDDB and PharAPI were not used as image sources because their public documentation exposes product/package metadata but no general package-photo feed. If the Al-Saeed Store API smoke test fails, remove or revise the fallback rather than silently shipping an unverified source.
 - Branch: `fix/medicine-photo-coverage-speed`; PR #19. Validation and signed APK build are pending.
+
+
+## 2026-12-01 — employee enrollment approval polling fix
+- Physical-device report: after manager approval the manager device showed the employee device as active/connected, while the employee remained on the waiting screen indefinitely.
+- Root cause found in `backend/src/index.js`: `/v1/enrollment/status` used an over-escaped Bearer-header regex (`\\\\s+`), so the literal Authorization header was not stripped and the status endpoint rejected the employee's polling requests. The Android client intentionally retries temporary status failures, making the screen appear to load forever.
+- Corrected the regex to the same whitespace matcher used by the shared authentication path (`\\s+`). This is a Worker-only fix; no APK update is needed for this specific defect.
+- Branch: `fix/enrollment-status-auth-header`; commit: `007b31c855ba04f6f1435a154bc313c426ee8cae`.
+- Required validation: backend CI, then deploy the updated Cloudflare Worker. Verify the live `/v1/enrollment/status` endpoint accepts a standard `Authorization: Bearer <token>` header and returns the device status. Do not call this fixed in production until deployment and a real employee approval test pass.

@@ -825,7 +825,7 @@ async function handle(request, env) {
 
   // A pending employee can only read the status of the device bound to this secret.
   if (path === "/v1/enrollment/status" && request.method === "GET") {
-    const enrollmentToken = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    const enrollmentToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
     if (!enrollmentToken || !/^[a-f0-9]{64}$/i.test(enrollmentToken)) return json({ error: "invalid_enrollment_token" }, 401);
     const enrollmentHash = await hash(enrollmentToken);
     const enrollment = await env.DB.prepare("SELECT d.id,d.pharmacy_id,d.status,p.status AS pharmacy_status FROM devices d JOIN pharmacies p ON p.id=d.pharmacy_id WHERE d.token_hash=? AND d.role='staff'").bind(enrollmentHash).first();
