@@ -442,7 +442,8 @@ internal class PharmacyViewModel(
                 val remoteId = withContext(Dispatchers.IO) {
                     val id = PharmacyDataApi.createMedicine(
                         session.token, name.trim(), category.trim(), null,
-                        "piece", (price * 100.0).toLong(), 3
+                        "piece", (price * 100.0).toLong(), 3,
+                        imageUri?.takeIf { it.startsWith("https://", ignoreCase = true) }
                     )
                     if (quantity > 0) PharmacyDataApi.receiveStock(session.token, id, quantity)
                     id
