@@ -1,30 +1,28 @@
-name: Collect pharmacy website product images
+name: Collect and match pharmacy medicine photos
 
 on:
   workflow_dispatch:
     inputs:
       start_url:
-        description: "Starting category URL on alabdellatif-tarshouby.com"
+        description: "Medication category page"
         required: true
-        default: "https://alabdellatif-tarshouby.com/en/product/medications"
-  push:
-    branches:
-      - feature/name-only-medicine-catalogue
-    paths:
-      - ".github/workflows/collect-pharmacy-website-images.yml"
-      - "tools/download_pharmacy_website_images.py"
+        default: "https://alabdellatif-tarshouby.com/en/category/medications"
+      max_pages:
+        description: "Maximum medication pages to crawl (capped at 1500)"
+        required: true
+        default: "1500"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pharmacy-website-image-collection
-  cancel-in-progress: true
+  group: pharmacy-medicine-photo-crawl
+  cancel-in-progress: false
 
 jobs:
-  collect:
+  collect-and-match:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 300
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,28 +32,42 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Playwright and image processing
+      - name: Install browser and image tools
         run: |
           python -m pip install --disable-pip-version-check playwright pillow
           python -m playwright install --with-deps chromium
 
-      - name: Browse pharmacy categories and collect images/API data
-        env:
-          PHARMACY_START_URL: ${{ github.event.inputs.start_url || 'https://alabdellatif-tarshouby.com/en/product/medications' }}
-        run: python tools/download_pharmacy_website_images.py
+      - name: Download Egyptian medicine catalogue
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 4 --retry-all-errors \
+            --output app/src/main/assets/egyptian-drugs.csv \
+            https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv
+          test -s app/src/main/assets/egyptian-drugs.csv
+          head -n 1 app/src/main/assets/egyptian-drugs.csv | grep -q 'id'
+          head -n 1 app/src/main/assets/egyptian-drugs.csv | grep -q 'name'
 
-      - name: Package collected assets
+      - name: Collect medication category and product images
+        env:
+          PHARMACY_START_URL: ${{ github.event.inputs.start_url || 'https://alabdellatif-tarshouby.com/en/category/medications' }}
+          PHARMACY_MAX_PAGES: ${{ github.event.inputs.max_pages || '1500' }}
+        run: python tools/collect_pharmacy_category_images.py
+
+      - name: Rank candidates against Egyptian catalogue
+        run: python tools/match_pharmacy_images_to_catalogue.py --top 5 --minimum-score 35
+
+      - name: Package audit reports and candidate images
         if: always()
         run: |
           if [ -d pharmacy_assets ]; then
-            zip -qr pharmacy-website-assets.zip pharmacy_assets
+            zip -qr pharmacy-medicine-photo-audit.zip pharmacy_assets
           fi
 
-      - name: Upload collection artifact
-        if: always() && hashFiles('pharmacy-website-assets.zip') != ''
+      - name: Upload complete collection and match report
+        if: always() && hashFiles('pharmacy-medicine-photo-audit.zip') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: pharmacy-website-images-and-api
-          path: pharmacy-website-assets.zip
-          if-no-files-found: error
-          retention-days: 14
+          name: pharmacy-medicine-photo-audit
+          path: pharmacy-medicine-photo-audit.zip
+          if-no-files-found: warn
+          retention-days: 30
