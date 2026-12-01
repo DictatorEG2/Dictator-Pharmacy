@@ -12,8 +12,8 @@ android {
         applicationId = "eg.dictator.pharmacy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.4.0"
+        versionCode = 15
+        versionName = "0.4.2"
     }
     signingConfigs {
         create("stable") {

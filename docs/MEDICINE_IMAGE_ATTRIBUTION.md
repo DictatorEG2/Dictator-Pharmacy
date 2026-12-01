@@ -30,3 +30,19 @@ The 83 mappings are indexed by exact Egyptian catalogue record ID and exact Engl
 - The 83 dataset mappings and 23 pharmacy-site mappings may overlap; they are not necessarily 106 unique medicines.
 
 The Android build downloads and verifies both sources before compilation. Signed-APK verification checks for all 23 pharmacy-site images, the image-map CSV, and all 83 dataset images. The approved pharmacy seal remains a separate UI overlay and does not replace the medicine manufacturer's printed branding.
+
+## 3. Bulk photos from Wikimedia Commons (optional)
+
+`tools/bulk_fetch_medicine_images.py` collects photos whose Commons file title matches the medicine's brand and name tokens. Only licences that allow reuse and resizing are kept (CC0, public domain, CC BY, CC BY-SA); non-commercial and no-derivatives licences are rejected. The licence, author and source page of every photo are stored in `medicine-bulk-image-map.tsv`, which must ship with the photos. A title match is a candidate image and is not proof of the exact Egyptian pack, strength or manufacturer.
+
+## 4. Generated illustration
+
+When no photo exists, the app draws a generic pack (box, bottle, tube, ampoule, dropper or sachet) with the medicine's name and the caption "صورة توضيحية". It is an illustration, not a photograph of the real package.
+
+## Photos saved on the device (v0.4.2)
+
+- A photo found online (Wikimedia Commons lookup or a curated address) is downloaded once, resized to at most 640 px and stored as a JPEG in the app's private `files/medicine_photos/` folder, so it displays with no internet. Wikimedia Commons files keep their own licences; only raster photos whose title matches the medicine's brand and name tokens are accepted.
+- "No photo found" results are remembered for 3 days in `files/medicine_photo_misses.txt` so scrolling does not repeat searches.
+- The catalogue screen has a "صور الأدوية بدون إنترنت" card that downloads photos ahead of time (pharmacy stock only, or the whole catalogue). It can be stopped and resumed.
+- Medicines with no suitable real photo show a generated pack illustration captioned "صورة توضيحية". It is not a photo of the real package.
+- To bundle many more photos inside the APK itself, run the "Collect medicine package photos" workflow from the Actions tab; it now resumes from the `bulk-medicine-photos` branch, so repeated runs accumulate.

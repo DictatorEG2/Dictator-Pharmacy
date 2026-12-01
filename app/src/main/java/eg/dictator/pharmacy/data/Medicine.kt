@@ -168,3 +168,22 @@ data class StockMovementWithMedicine(
     @androidx.room.Embedded val movement: StockMovement,
     @ColumnInfo(name = "medicineName") val medicineName: String
 )
+
+/**
+ * Stored result of [eg.dictator.pharmacy.MedicineClassifier] for one catalogue record.
+ * Keys are wrapped in pipes, e.g. "|pain|bone|", so a category can be matched exactly with
+ * LIKE '%|key|%' without one key matching part of another. Kept in a separate table so the
+ * imported reference rows themselves never change.
+ */
+@Entity(tableName = "medicine_reference_class")
+data class MedicineReferenceClass(
+    @PrimaryKey val id: Int,
+    val categoryKeys: String,
+    val subcategoryKeys: String
+)
+
+data class ReferenceClassificationInput(
+    val id: Int,
+    val drugClass: String,
+    val uses: String
+)

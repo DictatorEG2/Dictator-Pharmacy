@@ -284,6 +284,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     val referenceMedicines by vm.referenceMedicines.collectAsState()
     val referenceMedicineCount by vm.referenceMedicineCount.collectAsState()
     val referencePageIndex by vm.referencePageIndex.collectAsState()
+    val selectedSectionCount by vm.selectedSectionCount.collectAsState()
+    val imagePrefetch by vm.imagePrefetch.collectAsState()
     val lowStock by vm.lowStock.collectAsState()
     val outOfStock by vm.outOfStock.collectAsState()
     val stockMovements by vm.stockMovements.collectAsState()
@@ -297,6 +299,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var stockFilterTab by remember { mutableIntStateOf(0) }
     var activeNav by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    LaunchedEffect(activeNav) { if (activeNav == 1) vm.refreshStoredImageCount(context) }
     val updateScope = rememberCoroutineScope()
     var availableRelease by remember { mutableStateOf<AppRelease?>(null) }
     var downloadedUpdate by remember { mutableStateOf<java.io.File?>(null) }
@@ -438,7 +441,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     Text(if (referenceMedicineCount > 0) "$referenceMedicineCount دواء مسجل في الدليل • اعرض وأضف لمخزونك" else "جارٍ تجهيز قاعدة بيانات الأدوية...", color = Muted, style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = search, onValueChange = { search = it; selectedCatalogueCategory = null; expandedWebsiteCategory = null; selectedWebsiteSubcategory = null; vm.setCategoryFilter(null); vm.setSearchText(it) }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الدواء") }, singleLine = true)
                     Text("تصفح حسب القسم", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Text("تصنيف الصيدلية: 23 قسمًا رئيسيًا و103 أقسام فرعية", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("تصنيف الصيدلية: ${websiteMedicineCategories.size} قسمًا رئيسيًا و${websiteMedicineCategories.sumOf { it.subcategories.size }} قسمًا فرعيًا", color = Muted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = selectedCatalogueCategory == null,
@@ -469,34 +472,43 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                     websiteMedicineCategories.firstOrNull { it.key == expandedWebsiteCategory }?.let { category ->
                         Text("الأقسام الفرعية • " + category.label, color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            category.subcategories.forEach { subcategory ->
+                            category.subcategories.forEachIndexed { subIndex, subcategory ->
+                                val subKey = websiteSubcategoryKey(category.key, subIndex)
                                 FilterChip(
-                                    selected = selectedWebsiteSubcategory == subcategory,
+                                    selected = selectedWebsiteSubcategory == subKey,
                                     onClick = {
-                                        selectedWebsiteSubcategory = subcategory
+                                        selectedWebsiteSubcategory = subKey
                                         search = ""
                                         vm.setSearchText("")
-                                        vm.setSubcategoryFilter(subcategory)
+                                        vm.setSubcategoryFilter(subKey)
                                     },
                                     label = { Text(subcategory) }
                                 )
                             }
                         }
                         Text(
-                            "عند اختيار قسم فرعي تُعرض الأصناف المطابقة للتصنيفات العلاجية المسجلة في دليل الأدوية. بعض الأقسام قد تظل بلا نتائج إذا لم يتوفر لها تصنيف موثوق في الدليل.",
+                            "كل دواء يُصنَّف حسب تصنيفه العلاجي المسجل في دليل الأدوية، وقد يظهر الدواء في أكثر من قسم إذا كان تصنيفه يشمل أكثر من استخدام.",
                             color = Muted,
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
                     if (selectedCatalogueCategory != null) {
                         Text(websiteMedicineCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
+                        selectedSectionCount?.let { count -> Text("عدد الأدوية في هذا القسم: $count", color = Muted, style = MaterialTheme.typography.labelMedium) }
                     }
+                    OfflinePhotosCard(
+                        state = imagePrefetch,
+                        onStartStock = { vm.startImagePrefetch(context, wholeCatalogue = false) },
+                        onStartAll = { vm.startImagePrefetch(context, wholeCatalogue = true) },
+                        onStop = { vm.stopImagePrefetch() }
+                    )
                     
                     if (referenceMedicineCount == 0) {
                         Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
                     } else if (referenceMedicines.isEmpty()) {
                         val emptyMessage = when {
-                            selectedWebsiteSubcategory != null -> "لا توجد أدوية موثقة لهذا القسم الفرعي في بيانات الدليل الحالية."
+                            selectedWebsiteSubcategory != null -> "لا توجد أدوية مصنفة في هذا القسم الفرعي في بيانات الدليل الحالية."
+                            selectedCatalogueCategory != null -> "لا توجد أدوية في هذا القسم."
                             search.isBlank() -> "جارٍ تحميل الأدوية..."
                             else -> "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية."
                         }
@@ -736,5 +748,50 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 }
             }
         )
+    }
+}
+
+
+/** Lets the manager save medicine photos on the phone ahead of time so they show without internet. */
+@Composable
+private fun OfflinePhotosCard(
+    state: ImagePrefetchState,
+    onStartStock: () -> Unit,
+    onStartAll: () -> Unit,
+    onStop: () -> Unit
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("صور الأدوية بدون إنترنت", color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
+            Text(
+                "الصور المحفوظة على هذا الجهاز: ${state.storedOnDevice}. أي صورة تظهر مرة واحدة تُحفظ تلقائيًا وتبقى متاحة بدون إنترنت. يمكنك أيضًا تنزيلها مقدّمًا:",
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (state.running) {
+                val fraction = if (state.total > 0) state.processed.toFloat() / state.total else 0f
+                LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "تمت معالجة ${state.processed} من ${state.total} • حُفظ جديد: ${state.saved} • موجود مسبقًا: ${state.alreadyOffline} • بلا صورة: ${state.noPhoto}",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("إيقاف التنزيل") }
+            } else {
+                state.message?.let { Text(it, color = Blue, style = MaterialTheme.typography.labelMedium) }
+                if (state.processed > 0) {
+                    Text(
+                        "آخر تشغيل: حُفظ جديد ${state.saved} • موجود مسبقًا ${state.alreadyOffline} • بلا صورة متاحة ${state.noPhoto} • تعذر بسبب الشبكة ${state.failed}",
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onStartStock, modifier = Modifier.weight(1f)) { Text("صور أدوية مخزوني") }
+                    OutlinedButton(onClick = onStartAll, modifier = Modifier.weight(1f)) { Text("صور الدليل كله") }
+                }
+                Text("الدواء الذي لا توجد له صورة حقيقية متاحة يظهر برسمة توضيحية مكتوب عليها «صورة توضيحية». يفضّل التنزيل على شبكة Wi-Fi.", color = Muted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
