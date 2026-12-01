@@ -561,6 +561,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                         existingMedicine = existingMedicine,
                                         packageImage = packageImage,
                                         grid = true,
+                                        modifier = Modifier.weight(1f),
+                                        canAdd = session.role == "manager",
                                         onOpen = { selectedDetailReference = reference },
                                         onAdd = { selectedReference = reference; showAdd = true }
                                     )
@@ -575,6 +577,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 existingMedicine = existingMedicine,
                                 packageImage = packageImage,
                                 grid = false,
+                                modifier = Modifier.fillMaxWidth(),
+                                canAdd = session.role == "manager",
                                 onOpen = { selectedDetailReference = reference },
                                 onAdd = { selectedReference = reference; showAdd = true }
                             )
@@ -821,12 +825,14 @@ private fun ReferenceMedicineProductCard(
     existingMedicine: Medicine?,
     packageImage: String?,
     grid: Boolean,
+    modifier: Modifier,
+    canAdd: Boolean,
     onOpen: () -> Unit,
     onAdd: () -> Unit
 ) {
     Card(
         onClick = onOpen,
-        modifier = if (grid) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+        modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(14.dp)
     ) {
@@ -874,7 +880,7 @@ private fun ReferenceMedicineProductCard(
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1
                 )
-                if (existingMedicine == null && onAdd != {}) {
+                if (existingMedicine == null && canAdd) {
                     TextButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
                         Text("إضافة للمخزون")
                     }
@@ -904,7 +910,7 @@ private fun ReferenceMedicineProductCard(
                         Text("صورة من موقع الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
-                if (existingMedicine == null) {
+                if (existingMedicine == null && canAdd) {
                     TextButton(onClick = onAdd) { Text("إضافة") }
                 }
             }
