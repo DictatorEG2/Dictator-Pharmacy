@@ -83,5 +83,27 @@ if not matches:
         "Tarshouby API smoke test failed: exact Panadol Joint result or its pharmacy CDN image was not returned. "
         f"Products returned: {len(products)}"
     )
+image_request = urllib.request.Request(
+    matches[0],
+    headers={
+        "Accept": "image/*",
+        "User-Agent": "DictatorPharmacy/0.4.3 (package image validation)",
+    },
+)
+with urllib.request.urlopen(image_request, timeout=20) as image_response:
+    content_type = image_response.headers.get("Content-Type", "").lower()
+    image_bytes = image_response.read(6 * 1024 * 1024 + 1)
+    if image_response.status != 200 or not content_type.startswith("image/"):
+        raise SystemExit(
+            f"Tarshouby CDN image fetch failed: HTTP {image_response.status}, {content_type}"
+        )
+    if len(image_bytes) < 512 or len(image_bytes) > 6 * 1024 * 1024:
+        raise SystemExit(
+            f"Tarshouby CDN image size is invalid: {len(image_bytes)} bytes"
+        )
+    if image_bytes[:3] != b"\\xff\\xd8\\xff" and image_bytes[:8] != b"\\x89PNG\\r\\n\\x1a\\n" and image_bytes[:4] != b"RIFF":
+        raise SystemExit("Tarshouby CDN response is not a recognized raster image")
+
 print(f"Tarshouby API OK: {QUERY}")
 print(f"Verified pharmacy CDN image: {matches[0]}")
+print(f"Image download OK: {len(image_bytes)} bytes ({content_type})")
