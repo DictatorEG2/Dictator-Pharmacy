@@ -183,6 +183,18 @@ object PharmacyDataApi {
         return request("/v1/sales/$saleId/returns", "POST", token, body)
     }
 
+    fun appendSaleItems(token: String, saleId: String, items: List<Pair<String, Int>>): JSONObject {
+        require(items.isNotEmpty() && items.size <= 20) { "أضف من 1 إلى 20 صنفًا" }
+        val rows = JSONArray()
+        items.forEach { (medicineId, quantity) ->
+            rows.put(JSONObject().put("medicineId", medicineId).put("quantity", quantity))
+        }
+        val body = JSONObject()
+            .put("operationId", java.util.UUID.randomUUID().toString())
+            .put("items", rows)
+        return request("/v1/sales/$saleId/items", "POST", token, body)
+    }
+
     fun addSalePayment(
         token: String, saleId: String, amountMinor: Long,
         paymentMethod: String = "cash", notes: String? = null
