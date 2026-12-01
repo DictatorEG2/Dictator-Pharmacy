@@ -304,3 +304,15 @@ Last updated: 2026-11-29
 - After merge, run the repository's `android-build.yml` workflow on `main` with `deploy_worker=true` to apply D1 migration 0007 and deploy the Worker.
 - Existing photos that were previously stored only as device-local `content://` URIs are not automatically uploaded by the migration; reselect them through the updated add-medicine flow when replacing/adding the medicine photo.
 - Verify on two devices: employee creates a debt, manager refreshes and sees customer/items/paid/due/operator; append an item to the same debt and confirm total/stock; employee adds a catalogue medicine; upload a photo and confirm it loads on the manager device.
+
+
+## 2026-12-01 — Global community medicine photos and Dictator Pharmacy watermark
+
+- Added a global medicine-photo contribution catalogue shared across all pharmacies/users of the app, not just devices in one pharmacy.
+- A contributor can add a photo from the medicine detail view only after the image resolver has failed to find an existing photo. The Worker uses a normalized medicine-name key and an insert-if-absent operation, so the first contribution wins and later uploads cannot silently replace it.
+- Shared image reads are public and cached; uploads require an authenticated active pharmacy device. Image bytes are limited to 350 KB and accepted as JPEG only.
+- Community photos are checked before external pharmacy catalogue lookups and cached locally for offline display after first download.
+- User-selected photos are compressed and automatically branded before upload: “Dictator” at the top, a Rod of Asclepius pharmacy emblem in the center, and “pharmacy” at the bottom.
+- Added D1 migration 0008_global_community_medicine_images.sql; it must be applied to production and the Worker redeployed after merge by running the Android workflow manually with deploy_worker=true.
+- Android version bumped to 0.4.6 / versionCode 19. Release publication requires successful Android build, backend checks, and signed APK validation.
+- Still required: CI validation, production migration/Worker deployment, and two-account/two-device test confirming a contribution from one pharmacy appears in another, with the watermark intact. Existing medicine photos are not retroactively rebranded.
