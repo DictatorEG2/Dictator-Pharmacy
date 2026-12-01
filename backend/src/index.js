@@ -836,10 +836,42 @@ async function handle(request, env) {
     return json({ deviceId: enrollment.id, pharmacyId: enrollment.pharmacy_id, status: enrollment.status });
   }
 
+  const publicImageMatch = path.match(/^\/v1\/medicines\/([a-f0-9-]+)\/image$/i);
+  if (publicImageMatch && request.method === "GET") {
+    const image = await env.DB.prepare("SELECT image_data,mime_type FROM medicine_images WHERE medicine_id=?")
+      .bind(publicImageMatch[1]).first();
+    if (!image) return json({ error: "medicine_image_not_found" }, 404);
+    return new Response(image.image_data, {
+      headers: { "content-type": image.mime_type, "cache-control": "public, max-age=300", ...corsHeaders() }
+    });
+  }
+
   const device = await auth(request, env);
   if (!device) return json({ error: "authentication_required" }, 401);
   if (path === "/v1/me" && request.method === "GET")
     return json({ deviceId: device.id, deviceName: device.name, role: device.role, status: device.status, pharmacyId: device.pharmacy_id });
+  const imageUploadMatch = path.match(/^\/v1\/medicines\/([a-f0-9-]+)\/image$/i);
+  if (imageUploadMatch && (request.method === "POST" || request.method === "PUT")) {
+    if (device.role !== "manager" && device.role !== "staff") return json({ error: "manager_or_staff_required" }, 403);
+    const mimeType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return json({ error: "unsupported_image_type" }, 415);
+    const imageBytes = new Uint8Array(await request.arrayBuffer());
+    if (!imageBytes.length || imageBytes.length > 350 * 1024) return json({ error: "image_size_must_be_under_350kb" }, 413);
+    const medicineId = imageUploadMatch[1];
+    const medicine = await env.DB.prepare("SELECT id FROM medicines WHERE id=? AND pharmacy_id=? AND is_active=1")
+      .bind(medicineId, device.pharmacy_id).first();
+    if (!medicine) return json({ error: "medicine_not_found" }, 404);
+    const stamp = now();
+    const imageUrl = new URL(request.url).origin + path;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO medicine_images(medicine_id,pharmacy_id,mime_type,image_data,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(medicine_id) DO UPDATE SET mime_type=excluded.mime_type,image_data=excluded.image_data,updated_at=excluded.updated_at")
+        .bind(medicineId, device.pharmacy_id, mimeType, imageBytes, stamp),
+      env.DB.prepare("UPDATE medicines SET image_url=?,updated_at=? WHERE id=? AND pharmacy_id=?")
+        .bind(imageUrl, stamp, medicineId, device.pharmacy_id)
+    ]);
+    await audit(env, device.pharmacy_id, device, "medicine_image_uploaded", medicineId, { mimeType, size: imageBytes.length });
+    return json({ medicineId, imageUrl, uploaded: true });
+  }
   const customerResponse = await customersApi(request, env, device, url, path);
   if (customerResponse) return customerResponse;
   const salesReadResponse = await salesReadApi(request, env, device, url, path);
