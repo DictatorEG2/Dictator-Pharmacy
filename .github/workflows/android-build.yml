@@ -248,10 +248,12 @@ jobs:
           body: |
             Signed Android update.
 
-            - Medicine package photos are looked up on demand from Al-Abdellatif Altarshouby's product API and pharmacy CDN.
+            - Medicine package photos are looked up on demand from Al-Abdellatif Altarshouby's product API, with Al-Saeed Pharmacies' Egyptian product catalogue as a verified fallback.
+            - Both sources are matched against medicine name and numeric strength/pack details; only pharmacy-hosted real package photos are accepted.
+            - Concurrent photo fetching and smaller local cached images improve loading speed and repeat display.
             - No bulk download of the 27K medicine catalogue is performed.
-            - Generated package illustrations, third-party image search, and the pharmacy watermark overlay are removed.
-            - A viewed pharmacy image is cached locally for faster repeat display; only images actually requested are fetched.
+            - Generated package illustrations, unrelated image search, and pharmacy watermark overlays are not used.
+            - Employee invitation code is entered once; after manager approval the same device credential activates automatically, with no second code.
             - Existing app data and workflows are preserved.
 
             Some subcategories may have no results until verified product-to-subcategory mappings are imported.
