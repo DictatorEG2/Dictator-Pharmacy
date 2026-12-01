@@ -69,6 +69,8 @@ internal class PharmacyViewModel(
         setReportRange(startOfDay(), startOfDay() + 24L * 60 * 60 * 1000)
     }
 
+    fun refreshNow() { refreshCloudCatalog() }
+
     private fun refreshCloudCatalog() {
         viewModelScope.launch {
             try {
@@ -160,7 +162,8 @@ internal class PharmacyViewModel(
                         id = oldSale?.id ?: 0,
                         total = sale.totalMinor / 100.0,
                         createdAt = sale.createdAt * 1000L,
-                        remoteSaleId = sale.id
+                        remoteSaleId = sale.id,
+                        createdByDeviceName = sale.createdByDeviceName
                     )
                 )
 
@@ -200,7 +203,7 @@ internal class PharmacyViewModel(
                     if (localReturns.isNotEmpty()) dao.insertRemoteSaleReturns(localReturns)
                 }
 
-                if (sale.dueMinor > 0 || oldDebt != null) {
+                if (sale.customerName != null || sale.dueMinor > 0 || oldDebt != null) {
                     val debtId = dao.upsertRemoteDebt(
                         CustomerDebt(
                             id = oldDebt?.id ?: 0,
@@ -435,7 +438,6 @@ internal class PharmacyViewModel(
     ) {
         viewModelScope.launch {
             try {
-                require(session.role == "manager") { "إضافة الأدوية للمدير فقط" }
                 val remoteId = withContext(Dispatchers.IO) {
                     val id = PharmacyDataApi.createMedicine(
                         session.token, name.trim(), category.trim(), null,
