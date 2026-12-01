@@ -68,6 +68,8 @@ jobs:
         run: python backend/tests/atomic_returns.py
       - name: Verify live Tarshouby product search returns a real package photo
         run: python tools/test_tarshouby_product_api.py
+      - name: Verify secondary Egyptian pharmacy source returns a real package photo
+        run: python tools/test_elsaeed_product_api.py
 
   signing-validation:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
