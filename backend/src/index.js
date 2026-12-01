@@ -742,6 +742,121 @@ async function salesApi(request, env, device, path) {
   }
 }
 
+async function appendSaleItemsApi(request, env, device, path) {
+  const match = path.match(/^\/v1\/sales\/([a-f0-9-]+)\/items$/i);
+  if (!match || request.method !== "POST") return null;
+  const saleId = match[1], input = await body(request);
+  const operationId = String(input.operationId || "").trim();
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(operationId)) return json({ error: "valid_operation_id_required" }, 400);
+  if (!Array.isArray(input.items) || !input.items.length || input.items.length > 20)
+    return json({ error: "sale_requires_1_to_20_items" }, 400);
+  const merged = new Map();
+  for (const item of input.items) {
+    const medicineId = String(item?.medicineId || "").trim(), quantity = item?.quantity;
+    if (!/^[a-f0-9-]{36}$/i.test(medicineId) || !Number.isSafeInteger(quantity) || quantity <= 0)
+      return json({ error: "invalid_sale_item" }, 400);
+    merged.set(medicineId, (merged.get(medicineId) || 0) + quantity);
+    if (!Number.isSafeInteger(merged.get(medicineId))) return json({ error: "sale_quantity_too_large" }, 400);
+  }
+  const lines = [...merged].map(([medicineId, quantity]) => ({ medicineId, quantity }))
+    .sort((a,b) => a.medicineId.localeCompare(b.medicineId));
+  const payloadHash = await hash(JSON.stringify({ saleId, items: lines }));
+  const findOperation = () => env.DB.prepare("SELECT payload_hash,result_json FROM sync_operations WHERE pharmacy_id=? AND operation_id=?")
+    .bind(device.pharmacy_id, operationId).first();
+  const prior = await findOperation();
+  if (prior) {
+    if (prior.payload_hash !== payloadHash) return json({ error: "operation_id_payload_mismatch" }, 409);
+    return json({ ...JSON.parse(prior.result_json), replayed: true });
+  }
+  const sale = await env.DB.prepare("SELECT id,total_minor,customer_id,status FROM sales WHERE id=? AND pharmacy_id=?")
+    .bind(saleId, device.pharmacy_id).first();
+  if (!sale || sale.status !== "completed") return json({ error: "sale_not_found" }, 404);
+  if (!sale.customer_id) return json({ error: "customer_sale_required" }, 400);
+  const ids = lines.map(line => line.medicineId), marks = ids.map(() => "?").join(",");
+  const medicines = await env.DB.prepare("SELECT id,name,sale_price_minor FROM medicines WHERE pharmacy_id=? AND is_active=1 AND id IN (" + marks + ")")
+    .bind(device.pharmacy_id, ...ids).all();
+  const byId = new Map((medicines.results || []).map(item => [item.id, item]));
+  if (byId.size !== ids.length) return json({ error: "medicine_not_found_or_inactive" }, 404);
+  let addedTotal = 0;
+  for (const line of lines) {
+    const medicine = byId.get(line.medicineId), lineTotal = medicine.sale_price_minor * line.quantity;
+    if (!Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(addedTotal + lineTotal))
+      return json({ error: "sale_total_out_of_range" }, 400);
+    Object.assign(line, { name: medicine.name, unitPrice: medicine.sale_price_minor, lineTotal });
+    addedTotal += lineTotal;
+  }
+  if (addedTotal <= 0 || !Number.isSafeInteger(sale.total_minor + addedTotal))
+    return json({ error: "sale_total_out_of_range" }, 400);
+  const today = new Date().toISOString().slice(0,10);
+  const stock = await env.DB.prepare("SELECT id,medicine_id,quantity FROM inventory_batches WHERE pharmacy_id=? AND medicine_id IN (" +
+    marks + ") AND quantity>0 AND (expiry_date IS NULL OR expiry_date>=?) ORDER BY medicine_id,CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END,expiry_date,created_at,id")
+    .bind(device.pharmacy_id, ...ids, today).all();
+  const byMedicine = new Map(ids.map(id => [id, []]));
+  for (const batch of stock.results || []) byMedicine.get(batch.medicine_id).push(batch);
+  const allocations = [];
+  for (const line of lines) {
+    let left = line.quantity;
+    for (const batch of byMedicine.get(line.medicineId)) {
+      if (!left) break;
+      const take = Math.min(left, batch.quantity);
+      if (take) allocations.push({ ...batch, take, line });
+      left -= take;
+    }
+    if (left) return json({ error: "insufficient_stock", medicineId: line.medicineId,
+      requested: line.quantity, available: line.quantity - left }, 409);
+  }
+  if (!allocations.length || allocations.length > 40) return json({ error: "sale_allocation_limit_exceeded" }, 400);
+  const stamp = now(), allocationIds = allocations.map(item => item.id), batchMarks = allocationIds.map(() => "?").join(",");
+  const caseSql = "CASE id " + allocations.map(() => "WHEN ? THEN ?").join(" ") + " ELSE 0 END";
+  const caseArgs = allocations.flatMap(item => [item.id, item.take]);
+  const resultBody = { saleId, addedTotalMinor: addedTotal, totalMinor: sale.total_minor + addedTotal,
+    itemCount: lines.length, createdAt: stamp };
+  const statements = [
+    env.DB.prepare("UPDATE inventory_batches SET quantity=quantity-(" + caseSql + "),updated_at=? WHERE pharmacy_id=? AND id IN (" +
+      batchMarks + ") AND quantity>=(" + caseSql + ") AND (SELECT COUNT(*) FROM inventory_batches WHERE pharmacy_id=? AND id IN (" +
+      batchMarks + ") AND quantity>=(" + caseSql + "))=?")
+      .bind(...caseArgs, stamp, device.pharmacy_id, ...allocationIds, ...caseArgs, device.pharmacy_id, ...allocationIds, ...caseArgs, allocations.length),
+    env.DB.prepare("UPDATE sales SET total_minor=total_minor+?,updated_at=? WHERE id=? AND pharmacy_id=? AND status='completed' AND changes()=?")
+      .bind(addedTotal, stamp, saleId, device.pharmacy_id, allocations.length)
+  ];
+  for (const allocation of allocations) {
+    statements.push(env.DB.prepare("INSERT INTO sale_items(id,pharmacy_id,sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor,created_at) " +
+      "SELECT ?,?,?,?,?,?,?,?,?,0,? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
+      .bind(crypto.randomUUID(), device.pharmacy_id, saleId, allocation.line.medicineId, allocation.id,
+        allocation.line.name, allocation.take, allocation.line.unitPrice, allocation.take * allocation.line.unitPrice,
+        stamp, saleId, device.pharmacy_id));
+    statements.push(env.DB.prepare("INSERT INTO stock_movements(id,pharmacy_id,medicine_id,batch_id,device_id,movement_type,quantity_delta,reference_type,reference_id,created_at) " +
+      "SELECT ?,?,?,?,?, 'sale', ?, 'sale', ?, ? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
+      .bind(crypto.randomUUID(), device.pharmacy_id, allocation.line.medicineId, allocation.id, device.id,
+        -allocation.take, saleId, stamp, saleId, device.pharmacy_id));
+  }
+  statements.push(env.DB.prepare("INSERT INTO sync_operations(pharmacy_id,operation_id,payload_hash,result_json,created_at) " +
+    "SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
+    .bind(device.pharmacy_id, operationId, payloadHash, JSON.stringify(resultBody), stamp, saleId, device.pharmacy_id));
+  statements.push(env.DB.prepare("INSERT INTO audit_log(pharmacy_id,actor_device_id,action,target_id,created_at,details_json) " +
+    "SELECT ?,?,'sale_items_appended',?,?,? WHERE EXISTS(SELECT 1 FROM sales WHERE id=? AND pharmacy_id=?)")
+    .bind(device.pharmacy_id, device.id, saleId, stamp, JSON.stringify({ operationId, addedTotalMinor: addedTotal, itemCount: lines.length }), saleId, device.pharmacy_id));
+  try {
+    const results = await env.DB.batch(statements);
+    if ((results?.[0]?.meta?.changes || 0) !== allocations.length || (results?.[1]?.meta?.changes || 0) !== 1) {
+      const raced = await findOperation();
+      if (raced) {
+        if (raced.payload_hash !== payloadHash) return json({ error: "operation_id_payload_mismatch" }, 409);
+        return json({ ...JSON.parse(raced.result_json), replayed: true });
+      }
+      return json({ error: "insufficient_stock_or_sale_changed_retry" }, 409);
+    }
+    return json(resultBody, 201);
+  } catch (error) {
+    const raced = await findOperation();
+    if (raced) {
+      if (raced.payload_hash !== payloadHash) return json({ error: "operation_id_payload_mismatch" }, 409);
+      return json({ ...JSON.parse(raced.result_json), replayed: true });
+    }
+    throw error;
+  }
+}
+
 async function handle(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
   const url = new URL(request.url), path = url.pathname;
@@ -878,6 +993,8 @@ async function handle(request, env) {
   if (salesReadResponse) return salesReadResponse;
   const reportsResponse = await reportsApi(request, env, device, url, path);
   if (reportsResponse) return reportsResponse;
+  const appendSaleItemsResponse = await appendSaleItemsApi(request, env, device, path);
+  if (appendSaleItemsResponse) return appendSaleItemsResponse;
   const saleResponse = await salesApi(request, env, device, path);
   if (saleResponse) return saleResponse;
   const returnResponse = await saleReturnsApi(request, env, device, path);
