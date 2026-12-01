@@ -150,16 +150,11 @@ internal object MedicinePackageImages {
     private var datasetImageCache: List<DatasetImage>? = null
 
     fun forReference(context: Context, reference: MedicineReference): String? =
-        datasetImage(context, reference.commercialNameEn)
-            ?: bulkImage(context, reference.id, reference.commercialNameEn)
-            ?: find(listOf(reference.commercialNameEn, reference.commercialNameAr))
+        find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
     fun forName(context: Context, name: String): String? =
-        datasetImage(context, name)
-            ?: bulkImage(context, null, name)
-            ?: find(listOf(name) + name.split('/'))
+        find(listOf(name) + name.split('/'))
 
-    // Compatibility overloads retain the previously curated remote-photo resolver.
     fun forReference(reference: MedicineReference): String? =
         find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
@@ -259,11 +254,12 @@ internal object MedicinePackageImages {
         val candidates = names.map(::normalizeMedicineQuery).filter { it.isNotBlank() }
         if (candidates.isEmpty()) return null
         return matches.firstOrNull { entry ->
-            candidates.any { candidate ->
-                val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
-                    candidate.startsWith(normalizeMedicineQuery(it) + " ") }
-                alias && entry.accepts(candidate)
-            }
-        }?.url
+            entry.externalUrl?.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/") == true &&
+                candidates.any { candidate ->
+                    val alias = entry.aliases.any { normalizeMedicineQuery(it) == candidate ||
+                        candidate.startsWith(normalizeMedicineQuery(it) + " ") }
+                    alias && entry.accepts(candidate)
+                }
+        }?.externalUrl
     }
 }
