@@ -74,10 +74,11 @@ object PharmacyDataApi {
 
     fun createMedicine(
         token: String, name: String, category: String?, barcode: String?,
-        unit: String, salePriceMinor: Long, lowStockThreshold: Int
+        unit: String, salePriceMinor: Long, lowStockThreshold: Int, imageUrl: String? = null
     ): String {
         val body = JSONObject().put("name", name).put("unit", unit)
             .put("salePriceMinor", salePriceMinor).put("lowStockThreshold", lowStockThreshold)
+        imageUrl?.let { body.put("imageUrl", it) }
         category?.let { body.put("category", it) }
         barcode?.let { body.put("barcode", it) }
         return request("/v1/medicines", "POST", token, body).optString("id")
