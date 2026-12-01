@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import eg.dictator.pharmacy.network.PharmacyDataApi
+import eg.dictator.pharmacy.network.CommunityMedicineImageApi
 import eg.dictator.pharmacy.security.SecureSessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -604,6 +605,32 @@ internal class PharmacyViewModel(
                 if (imageUploadError != null) {
                     done(Result.failure(IllegalStateException("تمت إضافة الدواء والمخزون، لكن تعذر رفع الصورة: " + imageUploadError?.message)))
                 } else done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
+    fun uploadCommunityMedicineImage(
+        context: Context, medicineName: String, imageUri: String,
+        done: (Result<Boolean>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val imageBytes = withContext(Dispatchers.IO) {
+                    compressSharedMedicineImage(context, imageUri)
+                        ?: throw IllegalArgumentException("اختر صورة من الجهاز أولًا")
+                }
+                val result = withContext(Dispatchers.IO) {
+                    CommunityMedicineImageApi.uploadImage(session.token, medicineName, imageBytes)
+                }
+                if (result.uploaded) {
+                    MedicineImageStore.delete(
+                        context,
+                        "community_" + MedicineImageStore.nameId(medicineName)
+                    )
+                }
+                done(Result.success(result.uploaded))
             } catch (error: Exception) {
                 done(Result.failure(error))
             }
