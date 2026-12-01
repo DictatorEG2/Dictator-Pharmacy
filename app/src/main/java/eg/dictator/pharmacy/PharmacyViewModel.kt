@@ -25,8 +25,9 @@ private fun compressSharedMedicineImage(context: Context, imageUri: String?): By
     if (imageUri.isNullOrBlank() || imageUri.startsWith("https://", ignoreCase = true) || imageUri.startsWith("http://", ignoreCase = true)) return null
     val uri = Uri.parse(imageUri)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val boundsStream = context.contentResolver.openInputStream(uri)
         ?: throw IllegalArgumentException("تعذر فتح صورة الدواء")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("ملف الصورة غير صالح")
     var sample = 1
     while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2
