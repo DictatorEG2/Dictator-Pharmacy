@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -444,6 +445,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 Text("تطوير Dictator_EG@", color = Muted, style = MaterialTheme.typography.labelSmall)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("إدارة الصيدلية  •  ${session.pharmacyName}", color = Muted, style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = { vm.refreshNow() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Refresh, contentDescription = "تحديث البيانات", tint = Blue, modifier = Modifier.size(19.dp)) }
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Dictator_channel2"))) }) {
                         Icon(Icons.Default.Send, contentDescription = null, tint = Blue, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -590,7 +592,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                         packageImage = packageImage,
                                         grid = true,
                                         modifier = Modifier.weight(1f),
-                                        canAdd = session.role == "manager",
+                                        canAdd = true,
                                         onOpen = { selectedDetailReference = reference },
                                         onAdd = { selectedReference = reference; showAdd = true }
                                     )
@@ -772,11 +774,11 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 }
             },
             confirmButton = { TextButton(onClick = { selectedDetailReference = null }) { Text("إغلاق") } },
-            dismissButton = { if (session.role == "manager") TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") } }
+            dismissButton = { TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") } }
         )
     }
 
-    if (showAdd && session.role == "manager") AddMedicineDialog(
+    if (showAdd) AddMedicineDialog(
         initialName = selectedReference?.let { reference -> val nameAr = reference.commercialNameAr.orEmpty(); val nameEn = reference.commercialNameEn.orEmpty(); if (nameAr.isNotBlank() && nameEn.isNotBlank()) "$nameAr / $nameEn" else nameAr.ifBlank { nameEn } } ?: "",
         initialCategory = selectedReference?.drugClass ?: "",
         initialPrice = selectedReference?.priceEgp?.toString() ?: "",
