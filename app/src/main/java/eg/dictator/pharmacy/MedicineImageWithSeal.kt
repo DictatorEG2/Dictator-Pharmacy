@@ -107,7 +107,7 @@ internal suspend fun findTarshoubyPackagePhoto(
             for (query in variants) {
                 val imageUrl = queryTarshoubyProductImage(query) ?: continue
                 val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
-                if (saved != null) return@withContext saved
+                if (saved != null) return saved
             }
             MedicineImageStore.markMissed(app, cacheId)
             null
