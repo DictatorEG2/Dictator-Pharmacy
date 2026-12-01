@@ -97,7 +97,7 @@ internal class PharmacyViewModel(
                                 quantity = item.quantity,
                                 minimumQuantity = item.lowStockThreshold,
                                 barcode = item.barcode,
-                                imageUri = old?.imageUri,
+                                imageUri = item.imageUrl ?: old?.imageUri,
                                 updatedAt = syncedAt,
                                 remoteId = item.id
                             )
@@ -135,7 +135,7 @@ internal class PharmacyViewModel(
             val existingSales = dao.salesByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val existingDebts = dao.debtsByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val selectedSales = sales.filter { sale ->
-                val selected = globalIndex < 20 || sale.dueMinor > 0 || sale.refundedMinor > 0 || existingDebts[sale.id] != null
+                val selected = globalIndex < 20 || sale.customerName != null || sale.dueMinor > 0 || sale.refundedMinor > 0 || existingDebts[sale.id] != null
                 globalIndex++
                 selected
             }
