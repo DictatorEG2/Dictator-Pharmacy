@@ -625,6 +625,7 @@ internal class PharmacyViewModel(
                     CommunityMedicineImageApi.uploadImage(session.token, medicineName, imageBytes)
                 }
                 if (result.uploaded) {
+                    invalidateCommunityMedicineImageLookup(medicineName)
                     MedicineImageStore.delete(
                         context,
                         "community_" + MedicineImageStore.nameId(medicineName)
