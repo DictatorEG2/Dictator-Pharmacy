@@ -108,8 +108,8 @@ internal fun AddMedicineDialog(
                     MedicineImageWithSeal(model = imageUri, contentDescription = "صورة الدواء", modifier = Modifier.size(64.dp), contentScale = ContentScale.Crop, searchName = name)
                     OutlinedButton(enabled = !saving, onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text(if (imageUri == null) "إضافة صورة الدواء" else "تغيير الصورة") }
                 }
-                if (MedicinePackageImages.isPharmacySiteImage(imageUri)) {
-                    Text("مصدر الصورة: موقع صيدلية العبد اللطيف الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall)
+                MedicinePackageImages.sourceLabel(imageUri)?.let { source ->
+                    Text(source, color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
                 Text("الصورة المختارة تُحفظ على هذا الجهاز فقط حاليًا.", color = Muted, style = MaterialTheme.typography.labelSmall)
                 error?.let { Text(it, color = Color(0xFFFF8888)) }
