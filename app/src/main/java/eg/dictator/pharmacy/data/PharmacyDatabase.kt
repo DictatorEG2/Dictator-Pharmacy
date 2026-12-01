@@ -125,6 +125,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
         private val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE sales ADD COLUMN createdByDeviceName TEXT")
+                database.execSQL("ALTER TABLE customer_debts ADD COLUMN createdByDeviceName TEXT")
             }
         }
 
