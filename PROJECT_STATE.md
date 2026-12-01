@@ -241,3 +241,15 @@ Last updated: 2026-11-29
 - Cloudflare's separate Workers Builds GitHub App reported a failed build (build ID `d19b9646-91b2-4aec-a47e-fc38522f419d`). Its detailed build log is not exposed through GitHub checks; inspect the Cloudflare build page before changing that integration. Do not infer that the GitHub Worker deployment job failed; it was skipped by design on PR/push.
 - No APK Release has been published by this integration. Do not ask the user to install an APK until the latest signed validation completes and the release is intentionally dispatched.
 - Category matching now combines the reference catalogue's therapeutic class and uses fields and stores results in Room. This remains text-based catalogue classification, not a clinically verified classification of every drug; audit real catalogue samples and section counts before claiming complete accuracy.
+
+
+## 2026-12-01 — v0.4.3: live Al-Abdellatif Tarshouby package photos
+
+- Replaced the Wikimedia Commons image search with the pharmacy's observed public product-search API: `POST https://api.alabdellatif-tarshouby.com/api/customer/products/search?enable_search_side_filters=1`.
+- The Android client sends the medicine's English and Arabic commercial names, accepts only strong product-name matches, requires matching numeric strength/pack tokens, and only accepts image URLs hosted under the pharmacy's own `cdn.supercommerce.io/tarshouby/uploads/` path.
+- The product API's `image`, `images[].url`, and variant image fields are checked. The selected package image is fetched on demand and cached locally after it is first viewed; no full-catalogue image download is started.
+- Removed the bulk image prefetch card, prefetcher, and generated illustrative package artwork. No Wikimedia, third-party manufacturer, or generated package fallback remains in the medicine image resolver. The pharmacy seal overlay was removed so the original pack remains unobscured.
+- Changed the medicine-name image cache namespace so old Commons results and cached misses cannot suppress the new pharmacy lookup.
+- Added `tools/test_tarshouby_product_api.py` and made backend validation run a live API smoke test for the exact Panadol Joint package and a real pharmacy CDN image before the APK can pass CI.
+- Version advanced to 0.4.3 / versionCode 16. Do not publish unless the live API smoke test, Android debug build, signed release build, signature validation, and backend tests all pass.
+- Physical-device verification is still required to confirm the pharmacy API and CDN both respond successfully from Android networks and the image renders in catalogue cards/details.
