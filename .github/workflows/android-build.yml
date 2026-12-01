@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      deploy_worker:
+        description: "Deploy Cloudflare Worker and apply production D1 migrations"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -123,7 +129,7 @@ jobs:
           retention-days: 7
 
   worker-deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_worker == true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -198,7 +204,7 @@ jobs:
 
   publish-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [assemble, backend-check, signing-validation, worker-deploy]
+    needs: [assemble, backend-check, signing-validation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
