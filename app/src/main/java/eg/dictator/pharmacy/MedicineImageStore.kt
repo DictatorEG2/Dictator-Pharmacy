@@ -47,7 +47,7 @@ internal object MedicineImageStore {
     }
 
     /** Id used for photos found by searching a medicine name. */
-    fun nameId(rawName: String): String = "n_" + hash(rawName.trim().lowercase())
+    fun nameId(rawName: String): String = "tarshouby_n_" + hash(rawName.trim().lowercase())
 
     /** Id used for photos downloaded from one fixed address. */
     fun urlId(url: String): String = "u_" + hash(url)
