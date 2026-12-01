@@ -222,3 +222,12 @@ Last updated: 2026-11-29
 - Deleted the obsolete `tools/download_pharmacy_site_package_images.py` bundler and corrected `docs/MEDICINE_IMAGE_ATTRIBUTION.md`.
 - The 23 URLs cover only mapped product variants; they do not represent all medicines on the website or the whole catalogue. Unmapped products continue through the existing online fallback and labelled illustration behavior.
 - Current branch: `integrate/pharmacy-0.4.2-upload`. Verify Android debug build, signed release build, signature, and backend checks on the latest commit before any merge or update. No APK is approved for installation until those checks pass.
+
+## 2026-12-01 — improve main medicine-section classification
+
+- Updated `MedicineClassifier.VERSION` from 1 to 2 so existing installs recompute stored section assignments automatically after the next catalogue import/classification check.
+- Main sections and sub-sections now use both the catalogue's therapeutic-class (`description`) field and its stated `uses` field, merging matching results. A broad class such as "antibiotic" no longer prevents a medicine with a specific eye/urinary indication from also appearing in the relevant section.
+- Expanded neurological matching to include brain/CNS/cerebral/nootropic/cognitive/memory/dementia/stroke terms and Arabic "المخ"/"الدماغ". Expanded cardiovascular matching for antianginal and antiarrhythmic class variants.
+- Existing section filters still query precomputed classification rows, so browsing does not scan all catalogue text on every tap. Reclassification runs once after the classifier version changes.
+- Android CI must confirm compilation. Actual catalogue coverage still requires reviewing the rendered results on a device; no claim is made that every mapping is now clinically perfect.
+
