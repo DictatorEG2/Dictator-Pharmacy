@@ -102,14 +102,17 @@ internal suspend fun findTarshoubyPackagePhoto(
     if (variants.isEmpty()) return null
 
     return try {
-        tarshoubyLookupGate.withPermit {
+        tarshoubyLookupGate.acquire()
+        try {
             for (query in variants) {
                 val imageUrl = queryTarshoubyProductImage(query) ?: continue
                 val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
-                if (saved != null) return@withPermit saved
+                if (saved != null) return@withContext saved
             }
             MedicineImageStore.markMissed(app, cacheId)
             null
+        } finally {
+            tarshoubyLookupGate.release()
         }
     } catch (_: Exception) {
         // Do not cache network/server failures as a missing product; retry next time online.
