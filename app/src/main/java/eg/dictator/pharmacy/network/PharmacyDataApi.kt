@@ -87,6 +87,33 @@ object PharmacyDataApi {
             .takeIf { it.isNotBlank() } ?: throw IOException("لم يصل معرّف الدواء من الخادم")
     }
 
+    fun uploadMedicineImage(token: String, medicineId: String, imageBytes: ByteArray, mimeType: String = "image/jpeg"): String {
+        require(imageBytes.isNotEmpty() && imageBytes.size <= 350 * 1024) { "حجم الصورة بعد الضغط يجب ألا يتجاوز 350 كيلوبايت" }
+        val connection = URL("$BASE_URL/v1/medicines/$medicineId/image").openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 25_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", mimeType)
+            connection.outputStream.use { it.write(imageBytes) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = try { JSONObject(responseText) } catch (_: Exception) {
+                throw IOException("استجابة رفع الصورة غير مفهومة")
+            }
+            if (status !in 200..299) throw IOException("تعذر رفع صورة الدواء: " + response.optString("error", "server_error"))
+            return response.optString("imageUrl").takeIf { it.isNotBlank() }
+                ?: throw IOException("لم يصل رابط صورة الدواء من الخادم")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun receiveStock(
         token: String, medicineId: String, quantity: Int,
         batchNumber: String? = null, expiryDate: String? = null,
