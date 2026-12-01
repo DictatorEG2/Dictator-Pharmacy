@@ -441,6 +441,7 @@ internal fun CustomerDebtsDialog(
     medicines: List<Medicine>, debts: List<CustomerDebtWithDetails>, paidDebts: List<CustomerDebtWithDetails>,
     onSortChanged: (Int) -> Unit,
     onCreate: (String, List<DebtLineRequest>, Double, (Result<Long>) -> Unit) -> Unit,
+    onAppend: (Long, List<DebtLineRequest>, (Result<Unit>) -> Unit) -> Unit,
     onPay: (Long, Double, (Result<Unit>) -> Unit) -> Unit,
     onSettle: (Long, (Result<Unit>) -> Unit) -> Unit,
     onDismiss: () -> Unit
@@ -451,10 +452,11 @@ internal fun CustomerDebtsDialog(
     var showPaid by remember { mutableStateOf(false) }
     var customerSearch by remember { mutableStateOf("") }
     var prefilledCustomerName by remember { mutableStateOf("") }
+    var appendTarget by remember { mutableStateOf<CustomerDebtWithDetails?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("مديونيات العملاء") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { prefilledCustomerName = ""; adding = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson)) { Text("إضافة مديونية") }
+            Button(onClick = { appendTarget = null; prefilledCustomerName = ""; adding = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson)) { Text("إضافة مديونية") }
             OutlinedTextField(customerSearch, { customerSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("بحث باسم العميل") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("الأحدث", "الأقدم", "الاسم", "الأعلى").forEachIndexed { i, label ->
@@ -480,7 +482,7 @@ internal fun CustomerDebtsDialog(
                         entry.items.forEach { item -> Text("• ${item.medicineName} — ${item.quantity} × ${item.unitPrice}", color = Muted) }
                         entry.payments.forEach { payment -> Text("دفعة: %.2f ج.م • %s".format(payment.amount, java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(payment.createdAt))), color = Muted, style = MaterialTheme.typography.labelSmall) }
                         Row {
-                            TextButton(onClick = { prefilledCustomerName = d.customerName; adding = true }) { Text("إضافة أصناف للعميل") }
+                            TextButton(onClick = { appendTarget = entry; prefilledCustomerName = d.customerName; adding = true }) { Text("إضافة أصناف لنفس المديونية") }
                             if (remaining > 0) TextButton(onClick = { selected = entry }) { Text("تسجيل دفعة") }
                             if (remaining > 0) TextButton(onClick = { onSettle(d.id) { result -> message = result.exceptionOrNull()?.message ?: "تم تسجيل التسوية بالكامل" } }) { Text("تم الدفع بالكامل") }
                         }
@@ -490,12 +492,25 @@ internal fun CustomerDebtsDialog(
             message?.let { Text(it, color = Color(0xFF75C995)) }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
-    if (adding) AddCustomerDebtDialog(medicines, initialName = prefilledCustomerName, onDismiss = { adding = false }, onCreate = { name, lines, paid ->
-        onCreate(name, lines, paid) { result ->
-            result.onSuccess { adding = false; message = "تم تسجيل المديونية #${it}" }
-                .onFailure { message = it.message ?: "تعذر حفظ المديونية" }
+    if (adding) AddCustomerDebtDialog(
+        medicines,
+        initialName = prefilledCustomerName,
+        isAppending = appendTarget != null,
+        onDismiss = { adding = false },
+        onCreate = { name, lines, paid ->
+            onCreate(name, lines, paid) { result ->
+                result.onSuccess { adding = false; message = "تم تسجيل المديونية #${it}" }
+                    .onFailure { message = it.message ?: "تعذر حفظ المديونية" }
+            }
+        },
+        onAppend = { lines ->
+            val target = appendTarget
+            if (target != null) onAppend(target.debt.id, lines) { result ->
+                result.onSuccess { adding = false; appendTarget = null; message = "تمت إضافة الأصناف إلى نفس المديونية" }
+                    .onFailure { message = it.message ?: "تعذر إضافة الأصناف إلى المديونية" }
+            }
         }
-    })
+    )
     selected?.let { entry ->
         DebtPaymentDialog(entry.debt.customerName, entry.debt.totalAmount - entry.debt.paidAmount,
             onDismiss = { selected = null }, onPay = { amount ->
@@ -509,8 +524,9 @@ internal fun CustomerDebtsDialog(
 
 @Composable
 internal fun AddCustomerDebtDialog(
-    medicines: List<Medicine>, initialName: String = "", onDismiss: () -> Unit,
-    onCreate: (String, List<DebtLineRequest>, Double) -> Unit
+    medicines: List<Medicine>, initialName: String = "", isAppending: Boolean = false, onDismiss: () -> Unit,
+    onCreate: (String, List<DebtLineRequest>, Double) -> Unit,
+    onAppend: (List<DebtLineRequest>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var query by remember { mutableStateOf("") }
@@ -519,7 +535,7 @@ internal fun AddCustomerDebtDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val selected = medicines.filter { (cart[it.id] ?: 0) > 0 }
     val total = selected.sumOf { it.sellingPrice * (cart[it.id] ?: 0) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("إضافة مديونية") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (isAppending) "إضافة أصناف للمديونية الحالية" else "إضافة مديونية") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم العميل") }, singleLine = true)
             OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث عن دواء") }, singleLine = true)
@@ -534,15 +550,19 @@ internal fun AddCustomerDebtDialog(
                 }
             }
             Text("الإجمالي: %.2f ج.م".format(total), fontWeight = FontWeight.Bold)
-            OutlinedTextField(firstPayment, { firstPayment = it }, modifier = Modifier.fillMaxWidth(), label = { Text("دفعة أولى (اختياري)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            if (!isAppending) OutlinedTextField(firstPayment, { firstPayment = it }, modifier = Modifier.fillMaxWidth(), label = { Text("دفعة أولى (اختياري)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            if (isAppending) Text("ستُضاف الأصناف إلى نفس فاتورة العميل، وسيُحسب ثمنها على المتبقي دون إنشاء مديونية جديدة.", color = Blue, style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = Color(0xFFFF8888)) }
         }
     }, confirmButton = {
         TextButton(enabled = name.isNotBlank() && cart.isNotEmpty(), onClick = {
-            val paid = firstPayment.toDoubleOrNull()
-            if (paid == null || paid < 0 || paid > total) error = "راجع قيمة الدفعة الأولى"
-            else onCreate(name, cart.map { DebtLineRequest(it.key, it.value) }, paid)
-        }) { Text("حفظ المديونية") }
+            val lines = cart.map { DebtLineRequest(it.key, it.value) }
+            if (isAppending) onAppend(lines) else {
+                val paid = firstPayment.toDoubleOrNull()
+                if (paid == null || paid < 0 || paid > total) error = "راجع قيمة الدفعة الأولى"
+                else onCreate(name, lines, paid)
+            }
+        }) { Text(if (isAppending) "إضافة الأصناف للفاتورة" else "حفظ المديونية") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } })
 }
 
