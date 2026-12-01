@@ -164,7 +164,7 @@ abstract class MedicineDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun upsertRemoteSale(sale: Sale): Long
 
-    @Query("SELECT id, total, createdAt, remoteSaleId FROM sales WHERE remoteSaleId IN (:remoteSaleIds)")
+    @Query("SELECT id, total, createdAt, remoteSaleId, createdByDeviceName FROM sales WHERE remoteSaleId IN (:remoteSaleIds)")
     abstract suspend fun salesByRemoteSaleIds(remoteSaleIds: List<String>): List<Sale>
 
     @Query("DELETE FROM sale_items WHERE saleId=:saleId")
@@ -240,15 +240,15 @@ abstract class MedicineDao {
     @Query("UPDATE customer_debts SET paidAmount = :paid, updatedAt = :now WHERE id = :debtId AND paidAmount <= totalAmount AND :paid <= totalAmount")
     abstract suspend fun updateDebtPaidAmount(debtId: Long, paid: Double, now: Long): Int
 
-    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE paidAmount < totalAmount ORDER BY CASE WHEN :sort = 0 THEN customerName END COLLATE NOCASE ASC, CASE WHEN :sort = 1 THEN (totalAmount - paidAmount) END DESC, CASE WHEN :sort = 2 THEN createdAt END DESC, CASE WHEN :sort = 3 THEN createdAt END ASC, createdAt DESC LIMIT 500")
+    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId, createdByDeviceName FROM customer_debts WHERE paidAmount < totalAmount ORDER BY CASE WHEN :sort = 0 THEN customerName END COLLATE NOCASE ASC, CASE WHEN :sort = 1 THEN (totalAmount - paidAmount) END DESC, CASE WHEN :sort = 2 THEN createdAt END DESC, CASE WHEN :sort = 3 THEN createdAt END ASC, createdAt DESC LIMIT 500")
     abstract fun activeDebts(sort: Int): Flow<List<CustomerDebtWithDetails>>
 
-    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE paidAmount >= totalAmount ORDER BY createdAt DESC LIMIT 100")
+    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId, createdByDeviceName FROM customer_debts WHERE paidAmount >= totalAmount ORDER BY createdAt DESC LIMIT 100")
     abstract fun paidDebts(): Flow<List<CustomerDebtWithDetails>>
 
-    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE id = :id LIMIT 1")
+    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId, createdByDeviceName FROM customer_debts WHERE id = :id LIMIT 1")
     abstract suspend fun debtById(id: Long): CustomerDebt?
-    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId FROM customer_debts WHERE remoteSaleId IN (:remoteSaleIds)")
+    @Query("SELECT id, customerName, totalAmount, paidAmount, createdAt, updatedAt, remoteSaleId, createdByDeviceName FROM customer_debts WHERE remoteSaleId IN (:remoteSaleIds)")
     abstract suspend fun debtsByRemoteSaleIds(remoteSaleIds: List<String>): List<CustomerDebt>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

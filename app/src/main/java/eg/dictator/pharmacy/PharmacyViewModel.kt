@@ -1,5 +1,10 @@
 package eg.dictator.pharmacy
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -15,6 +20,37 @@ import eg.dictator.pharmacy.data.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+
+private fun compressSharedMedicineImage(context: Context, imageUri: String?): ByteArray? {
+    if (imageUri.isNullOrBlank() || imageUri.startsWith("https://", ignoreCase = true) || imageUri.startsWith("http://", ignoreCase = true)) return null
+    val uri = Uri.parse(imageUri)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsStream = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalArgumentException("تعذر فتح صورة الدواء")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("ملف الصورة غير صالح")
+    var sample = 1
+    while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 1200) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: throw IllegalArgumentException("تعذر قراءة صورة الدواء")
+    val scale = minOf(1.0, 900.0 / maxOf(decoded.width, decoded.height))
+    val bitmap = if (scale < 1.0) Bitmap.createScaledBitmap(
+        decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1), true
+    ) else decoded
+    val output = ByteArrayOutputStream()
+    var quality = 82
+    do {
+        output.reset()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+        quality -= 8
+    } while (output.size() > 350 * 1024 && quality >= 42)
+    if (bitmap !== decoded) bitmap.recycle()
+    decoded.recycle()
+    if (output.size() > 350 * 1024) throw IllegalArgumentException("حجم الصورة كبير جدًا حتى بعد الضغط")
+    return output.toByteArray()
+}
 
 private fun fuzzyMedicineMatches(query: String, candidates: List<MedicineReference>): List<MedicineReference> {
     val maxDistance = maxOf(1, query.length / 3)
@@ -69,6 +105,8 @@ internal class PharmacyViewModel(
         setReportRange(startOfDay(), startOfDay() + 24L * 60 * 60 * 1000)
     }
 
+    fun refreshNow() { refreshCloudCatalog() }
+
     private fun refreshCloudCatalog() {
         viewModelScope.launch {
             try {
@@ -95,7 +133,7 @@ internal class PharmacyViewModel(
                                 quantity = item.quantity,
                                 minimumQuantity = item.lowStockThreshold,
                                 barcode = item.barcode,
-                                imageUri = old?.imageUri,
+                                imageUri = item.imageUrl ?: old?.imageUri,
                                 updatedAt = syncedAt,
                                 remoteId = item.id
                             )
@@ -133,7 +171,7 @@ internal class PharmacyViewModel(
             val existingSales = dao.salesByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val existingDebts = dao.debtsByRemoteSaleIds(saleIds).associateBy { it.remoteSaleId }
             val selectedSales = sales.filter { sale ->
-                val selected = globalIndex < 20 || sale.dueMinor > 0 || sale.refundedMinor > 0 || existingDebts[sale.id] != null
+                val selected = globalIndex < 20 || sale.customerName != null || sale.dueMinor > 0 || sale.refundedMinor > 0 || existingDebts[sale.id] != null
                 globalIndex++
                 selected
             }
@@ -160,7 +198,8 @@ internal class PharmacyViewModel(
                         id = oldSale?.id ?: 0,
                         total = sale.totalMinor / 100.0,
                         createdAt = sale.createdAt * 1000L,
-                        remoteSaleId = sale.id
+                        remoteSaleId = sale.id,
+                        createdByDeviceName = sale.createdByDeviceName
                     )
                 )
 
@@ -200,7 +239,7 @@ internal class PharmacyViewModel(
                     if (localReturns.isNotEmpty()) dao.insertRemoteSaleReturns(localReturns)
                 }
 
-                if (sale.dueMinor > 0 || oldDebt != null) {
+                if (sale.customerName != null || sale.dueMinor > 0 || oldDebt != null) {
                     val debtId = dao.upsertRemoteDebt(
                         CustomerDebt(
                             id = oldDebt?.id ?: 0,
@@ -209,7 +248,8 @@ internal class PharmacyViewModel(
                             paidAmount = sale.paidMinor / 100.0,
                             createdAt = sale.createdAt * 1000L,
                             updatedAt = System.currentTimeMillis(),
-                            remoteSaleId = sale.id
+                            remoteSaleId = sale.id,
+                            createdByDeviceName = sale.createdByDeviceName
                         )
                     )
                     dao.clearDebtItems(debtId)
@@ -374,6 +414,33 @@ internal class PharmacyViewModel(
             } catch (e: Exception) { done(Result.failure(e)) }
         }
     }
+    private val pendingDebtAppendOperations = mutableMapOf<String, String>()
+
+    fun appendDebtItems(id: Long, lines: List<DebtLineRequest>, done: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                require(lines.isNotEmpty()) { "أضف صنفًا واحدًا على الأقل" }
+                val debt = dao.debtById(id) ?: error("المديونية غير موجودة")
+                val remoteSaleId = debt.remoteSaleId ?: error("هذه المديونية غير مرتبطة بالخادم")
+                val remoteLines = lines.map { line ->
+                    val medicine = dao.medicineById(line.medicineId) ?: error("أحد الأصناف لم يعد موجودًا")
+                    val remoteId = medicine.remoteId ?: error("أحد الأصناف غير مرتبط بالمخزون السحابي")
+                    remoteId to line.quantity
+                }
+                val operationKey = id.toString() + "|" + remoteLines.sortedBy { it.first }.joinToString("|") { "${it.first}:${it.second}" }
+                val operationId = pendingDebtAppendOperations.getOrPut(operationKey) { java.util.UUID.randomUUID().toString() }
+                withContext(Dispatchers.IO) {
+                    PharmacyDataApi.appendSaleItems(session.token, remoteSaleId, operationId, remoteLines)
+                }
+                pendingDebtAppendOperations.remove(operationKey)
+                refreshCloudCatalog()
+                done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
     fun payDebt(id: Long, amount: Double, done: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             try {
@@ -430,25 +497,33 @@ internal class PharmacyViewModel(
     }
 
     fun addMedicine(
-        name: String, category: String, price: Double, quantity: Int, imageUri: String?,
+        context: Context, name: String, category: String, price: Double, quantity: Int, imageUri: String?,
         done: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
             try {
-                require(session.role == "manager") { "إضافة الأدوية للمدير فقط" }
-                val remoteId = withContext(Dispatchers.IO) {
+                val imageBytes = withContext(Dispatchers.IO) { compressSharedMedicineImage(context, imageUri) }
+                var imageUploadError: Exception? = null
+                val result = withContext(Dispatchers.IO) {
                     val id = PharmacyDataApi.createMedicine(
                         session.token, name.trim(), category.trim(), null,
-                        "piece", (price * 100.0).toLong(), 3
+                        "piece", (price * 100.0).toLong(), 3,
+                        imageUri?.takeIf { it.startsWith("https://", ignoreCase = true) }
                     )
                     if (quantity > 0) PharmacyDataApi.receiveStock(session.token, id, quantity)
-                    id
+                    val sharedImageUrl = if (imageBytes != null) {
+                        try { PharmacyDataApi.uploadMedicineImage(session.token, id, imageBytes) }
+                        catch (error: Exception) { imageUploadError = error; null }
+                    } else imageUri?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                    id to sharedImageUrl
                 }
+                val remoteId = result.first
+                val sharedImageUrl = result.second
                 dao.upsertRemoteMedicine(
                     Medicine(
                         name = name.trim(), category = category.trim(),
                         sellingPrice = price, quantity = quantity,
-                        imageUri = imageUri,
+                        imageUri = sharedImageUrl ?: imageUri,
                         remoteId = remoteId
                     )
                 )
@@ -464,7 +539,9 @@ internal class PharmacyViewModel(
                 }
                 refreshStockMovements()
                 refreshCloudCatalog()
-                done(Result.success(Unit))
+                if (imageUploadError != null) {
+                    done(Result.failure(IllegalStateException("تمت إضافة الدواء والمخزون، لكن تعذر رفع الصورة: " + imageUploadError?.message)))
+                } else done(Result.success(Unit))
             } catch (error: Exception) {
                 done(Result.failure(error))
             }

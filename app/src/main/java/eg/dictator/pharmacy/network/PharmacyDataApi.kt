@@ -9,7 +9,8 @@ import java.net.URLEncoder
 
 data class RemoteMedicine(
     val id: String, val name: String, val category: String?, val barcode: String?,
-    val unit: String, val salePriceMinor: Long, val lowStockThreshold: Int, val quantity: Int
+    val unit: String, val salePriceMinor: Long, val lowStockThreshold: Int, val quantity: Int,
+    val imageUrl: String? = null
 )
 
 data class RemoteCustomer(
@@ -19,7 +20,8 @@ data class RemoteCustomer(
 data class RemoteSale(
     val id: String, val invoiceNumber: String?, val status: String,
     val totalMinor: Long, val paidMinor: Long, val dueMinor: Long,
-    val refundedMinor: Long, val createdAt: Long, val customerName: String?
+    val refundedMinor: Long, val createdAt: Long, val customerName: String?,
+    val createdByDeviceName: String? = null
 )
 
 data class RemoteTopSelling(
@@ -66,21 +68,50 @@ object PharmacyDataApi {
                 barcode = row.optString("barcode").takeIf { it.isNotBlank() && it != "null" },
                 unit = row.optString("unit", "piece"),
                 salePriceMinor = row.optLong("sale_price_minor"),
-                lowStockThreshold = row.optInt("low_stock_threshold"), quantity = row.optInt("stock_quantity")
+                lowStockThreshold = row.optInt("low_stock_threshold"), quantity = row.optInt("stock_quantity"),
+                imageUrl = row.optString("image_url").takeIf { it.startsWith("https://", ignoreCase = true) }
             )
         }
     }
 
     fun createMedicine(
         token: String, name: String, category: String?, barcode: String?,
-        unit: String, salePriceMinor: Long, lowStockThreshold: Int
+        unit: String, salePriceMinor: Long, lowStockThreshold: Int, imageUrl: String? = null
     ): String {
         val body = JSONObject().put("name", name).put("unit", unit)
             .put("salePriceMinor", salePriceMinor).put("lowStockThreshold", lowStockThreshold)
+        imageUrl?.let { body.put("imageUrl", it) }
         category?.let { body.put("category", it) }
         barcode?.let { body.put("barcode", it) }
         return request("/v1/medicines", "POST", token, body).optString("id")
             .takeIf { it.isNotBlank() } ?: throw IOException("لم يصل معرّف الدواء من الخادم")
+    }
+
+    fun uploadMedicineImage(token: String, medicineId: String, imageBytes: ByteArray, mimeType: String = "image/jpeg"): String {
+        require(imageBytes.isNotEmpty() && imageBytes.size <= 350 * 1024) { "حجم الصورة بعد الضغط يجب ألا يتجاوز 350 كيلوبايت" }
+        val connection = URL("$BASE_URL/v1/medicines/$medicineId/image").openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "PUT"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 25_000
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", mimeType)
+            connection.outputStream.use { it.write(imageBytes) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = try { JSONObject(responseText) } catch (_: Exception) {
+                throw IOException("استجابة رفع الصورة غير مفهومة")
+            }
+            if (status !in 200..299) throw IOException("تعذر رفع صورة الدواء: " + response.optString("error", "server_error"))
+            return response.optString("imageUrl").takeIf { it.isNotBlank() }
+                ?: throw IOException("لم يصل رابط صورة الدواء من الخادم")
+        } finally {
+            connection.disconnect()
+        }
     }
 
     fun receiveStock(
@@ -152,6 +183,18 @@ object PharmacyDataApi {
         return request("/v1/sales/$saleId/returns", "POST", token, body)
     }
 
+    fun appendSaleItems(token: String, saleId: String, operationId: String, items: List<Pair<String, Int>>): JSONObject {
+        require(items.isNotEmpty() && items.size <= 20) { "أضف من 1 إلى 20 صنفًا" }
+        val rows = JSONArray()
+        items.forEach { (medicineId, quantity) ->
+            rows.put(JSONObject().put("medicineId", medicineId).put("quantity", quantity))
+        }
+        val body = JSONObject()
+            .put("operationId", operationId)
+            .put("items", rows)
+        return request("/v1/sales/$saleId/items", "POST", token, body)
+    }
+
     fun addSalePayment(
         token: String, saleId: String, amountMinor: Long,
         paymentMethod: String = "cash", notes: String? = null
@@ -172,7 +215,8 @@ object PharmacyDataApi {
                 paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))), dueMinor = row.optLong("due_minor"),
                 refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
-                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+                createdByDeviceName = row.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -188,7 +232,8 @@ object PharmacyDataApi {
             dueMinor = result.optLong("due_minor"),
             refundedMinor = result.optLong("refunded_minor"),
             createdAt = result.optLong("created_at"),
-            customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+            customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+            createdByDeviceName = result.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
         )
         val itemRows = result.optJSONArray("items") ?: JSONArray()
         val items = (0 until itemRows.length()).mapNotNull { i ->
@@ -229,7 +274,8 @@ object PharmacyDataApi {
                 dueMinor = row.optLong("due_minor"),
                 refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
-                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+                createdByDeviceName = row.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
             )
             val itemRows = row.optJSONArray("items") ?: JSONArray()
             val items = (0 until itemRows.length()).mapNotNull { itemIndex ->

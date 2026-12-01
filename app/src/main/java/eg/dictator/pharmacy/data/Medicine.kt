@@ -35,7 +35,8 @@ data class Sale(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val total: Double,
     val createdAt: Long = System.currentTimeMillis(),
-    val remoteSaleId: String? = null
+    val remoteSaleId: String? = null,
+    val createdByDeviceName: String? = null
 )
 
 @Entity(
@@ -79,7 +80,8 @@ data class CustomerDebt(
     val paidAmount: Double = 0.0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val remoteSaleId: String? = null
+    val remoteSaleId: String? = null,
+    val createdByDeviceName: String? = null
 )
 
 @Entity(
