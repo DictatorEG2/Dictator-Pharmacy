@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -105,7 +106,9 @@ internal suspend fun findTarshoubyPackagePhoto(
             for (query in variants) {
                 val imageUrl = queryTarshoubyProductImage(query) ?: continue
                 val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
+                // A known product with a failed CDN download is a network failure, not a missing photo.
                 if (saved != null) return saved
+                return null
             }
             MedicineImageStore.markMissed(app, cacheId)
             null
@@ -161,7 +164,8 @@ private suspend fun queryTarshoubyProductImage(query: String): String? = withCon
     }
     val response = try {
         connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-        if (connection.responseCode !in 200..299) return@withContext null
+        val status = connection.responseCode
+        if (status !in 200..299) throw IOException("Tarshouby product search returned HTTP $status")
         connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     } finally {
         connection.disconnect()
