@@ -103,8 +103,8 @@ with urllib.request.urlopen(image_request, timeout=20) as image_response:
         )
     signature = image_bytes[:16]
     recognized = (
-        image_bytes[:3] == b"\\xff\\xd8\\xff"
-        or image_bytes[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+        image_bytes[:3] == b"\xff\xd8\xff"
+        or image_bytes[:8] == b"\x89PNG\r\n\x1a\n"
         or image_bytes[:4] == b"RIFF"
         or image_bytes[:6] in (b"GIF87a", b"GIF89a")
         or (len(image_bytes) >= 12 and image_bytes[4:8] == b"ftyp" and image_bytes[8:12] in (b"avif", b"avis", b"heic", b"heix"))
