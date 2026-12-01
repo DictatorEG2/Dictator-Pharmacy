@@ -98,8 +98,8 @@ async function medicineApi(request, env, device, url, path) {
   const match = path.match(/^\/v1\/medicines(?:\/([a-f0-9-]+))?$/i);
   if (!match) return null;
   const medicineId = match[1] || null;
-  if (request.method !== "GET" && device.role !== "manager")
-    return json({ error: "manager_required" }, 403);
+  if (request.method !== "GET" && device.role !== "manager" && !(request.method === "POST" && device.role === "staff"))
+    return json({ error: "manager_or_staff_required" }, 403);
   if (request.method === "GET" && !medicineId) {
     const q = normalizeMedicineName(url.searchParams.get("q") || "");
     const category = validOptionalText(url.searchParams.get("category"), 80);
@@ -194,7 +194,7 @@ async function inventoryApi(request, env, device, url, path) {
   }
 
   if (path === "/v1/inventory/batches" && request.method === "POST") {
-    if (device.role !== "manager") return json({ error: "manager_required" }, 403);
+    if (device.role !== "manager" && device.role !== "staff") return json({ error: "manager_or_staff_required" }, 403);
     const input = await body(request);
     const medicineId = String(input.medicineId || "").trim();
     const quantity = input.quantity;
@@ -354,11 +354,12 @@ async function salesReadApi(request, env, device, url, path) {
     const where = ["s.pharmacy_id=?"]; const values = [device.pharmacy_id];
     if (from !== null) { where.push("s.created_at>=?"); values.push(from); }
     if (to !== null) { where.push("s.created_at<?"); values.push(to); }
-    const result = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,
+    const result = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.device_id,d.name AS device_name,
       s.customer_id,c.name AS customer_name,
       COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
       COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
+      LEFT JOIN devices d ON d.id=s.device_id AND d.pharmacy_id=s.pharmacy_id
       WHERE ${where.join(" AND ")} ORDER BY s.created_at DESC,s.id DESC LIMIT 21 OFFSET ?`)
       .bind(...values,(page-1)*20).all();
     const rows = (result.results || []).map(row => ({
@@ -375,10 +376,11 @@ async function salesReadApi(request, env, device, url, path) {
       return json({error:"invalid_sale_ids",maxItems:20},400);
     const marks = ids.map(() => "?").join(",");
     const [salesResult,itemsResult,paymentsResult,returnsResult] = await Promise.all([
-      env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,
+      env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,s.device_id,d.name AS device_name,
         c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
         COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
         FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
+        LEFT JOIN devices d ON d.id=s.device_id AND d.pharmacy_id=s.pharmacy_id
         WHERE s.pharmacy_id=? AND s.id IN (${marks})`)
         .bind(device.pharmacy_id,...ids).all(),
       env.DB.prepare("SELECT id,sale_id,medicine_id,batch_id,medicine_name_snapshot,quantity,unit_price_minor,line_total_minor,discount_minor FROM sale_items WHERE pharmacy_id=? AND sale_id IN ("+marks+") ORDER BY sale_id,id")
@@ -402,10 +404,11 @@ async function salesReadApi(request, env, device, url, path) {
   const saleMatch = path.match(/^\/v1\/sales\/([a-f0-9-]+)$/i);
   if (saleMatch && request.method === "GET") {
     const saleId = saleMatch[1];
-    const sale = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,
+    const sale = await env.DB.prepare(`SELECT s.id,s.invoice_number,s.status,s.total_minor,s.created_at,s.customer_id,s.device_id,d.name AS device_name,
       c.name AS customer_name,COALESCE((SELECT SUM(p.amount_minor) FROM sale_payments p WHERE p.sale_id=s.id AND p.pharmacy_id=s.pharmacy_id),0) AS paid_minor,
       COALESCE((SELECT SUM(r.refund_minor) FROM sale_returns r WHERE r.sale_id=s.id AND r.pharmacy_id=s.pharmacy_id),0) AS refunded_minor
       FROM sales s LEFT JOIN customers c ON c.id=s.customer_id AND c.pharmacy_id=s.pharmacy_id
+      LEFT JOIN devices d ON d.id=s.device_id AND d.pharmacy_id=s.pharmacy_id
       WHERE s.id=? AND s.pharmacy_id=?`).bind(saleId,device.pharmacy_id).first();
     if (!sale) return json({error:"sale_not_found"},404);
     const [items,payments,returns] = await Promise.all([
