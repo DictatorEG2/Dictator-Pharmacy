@@ -47,7 +47,7 @@ internal object MedicineImageStore {
     }
 
     /** Id used for photos found by searching a medicine name. */
-    fun nameId(rawName: String): String = "tarshouby_n_" + hash(rawName.trim().lowercase())
+    fun nameId(rawName: String): String = "tarshouby_n2_" + hash(rawName.trim().lowercase())
 
     /** Id used for photos downloaded from one fixed address. */
     fun urlId(url: String): String = "u_" + hash(url)
@@ -76,8 +76,8 @@ internal object MedicineImageStore {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 20000
+                connectTimeout = 5000
+                readTimeout = 10000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Accept", "image/*")
