@@ -313,6 +313,8 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var selected by remember { mutableStateOf<Medicine?>(null) }
     var selectedReference by remember { mutableStateOf<MedicineReference?>(null) }
     var selectedDetailReference by remember { mutableStateOf<MedicineReference?>(null) }
+    var showCommunityPhotoDialog by remember { mutableStateOf(false) }
+    var communityPhotoRefresh by remember { mutableIntStateOf(0) }
     var selectedCatalogueCategory by remember { mutableStateOf<String?>(null) }
     var expandedWebsiteCategory by remember { mutableStateOf<String?>(null) }
     var selectedWebsiteSubcategory by remember { mutableStateOf<String?>(null) }
@@ -593,6 +595,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                         grid = true,
                                         modifier = Modifier.weight(1f),
                                         canAdd = true,
+                                        photoRefreshKey = communityPhotoRefresh,
                                         onOpen = { selectedDetailReference = reference },
                                         onAdd = { selectedReference = reference; showAdd = true }
                                     )
@@ -609,6 +612,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 grid = false,
                                 modifier = Modifier.fillMaxWidth(),
                                 canAdd = true,
+                                photoRefreshKey = communityPhotoRefresh,
                                 onOpen = { selectedDetailReference = reference },
                                 onAdd = { selectedReference = reference; showAdd = true }
                             )
@@ -758,12 +762,21 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
 
     selectedDetailReference?.let { reference ->
         val detailImage = MedicinePackageImages.forReference(context, reference)
+        var detailPhotoAvailable by remember(reference.id, communityPhotoRefresh) { mutableStateOf<Boolean?>(null) }
         AlertDialog(
             onDismissRequest = { selectedDetailReference = null },
             title = { Text(reference.commercialNameAr.orEmpty().ifBlank { reference.commercialNameEn.orEmpty() }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MedicineImageWithSeal(model = detailImage, contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(), modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit, searchName = listOf(reference.commercialNameEn.orEmpty(), reference.commercialNameAr.orEmpty()).filter { it.isNotBlank() }.joinToString(" | "))
+                    MedicineImageWithSeal(
+                        model = detailImage,
+                        contentDescription = "عبوة " + reference.commercialNameAr.orEmpty(),
+                        modifier = Modifier.fillMaxWidth().height(190.dp),
+                        contentScale = ContentScale.Fit,
+                        searchName = listOf(reference.commercialNameEn.orEmpty(), reference.commercialNameAr.orEmpty()).filter { it.isNotBlank() }.joinToString(" | "),
+                        refreshKey = communityPhotoRefresh,
+                        onResolved = { detailPhotoAvailable = it }
+                    )
                     Text(reference.commercialNameEn.orEmpty(), color = Muted, style = MaterialTheme.typography.titleSmall)
                     Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, fontWeight = FontWeight.Bold)
                     if (reference.manufacturer.orEmpty().isNotBlank()) DetailLine("الشركة المنتجة", reference.manufacturer.orEmpty())
@@ -775,7 +788,32 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                 }
             },
             confirmButton = { TextButton(onClick = { selectedDetailReference = null }) { Text("إغلاق") } },
-            dismissButton = { TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") } }
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (detailPhotoAvailable == false) {
+                        TextButton(onClick = { showCommunityPhotoDialog = true }) { Text("إضافة صورة للجميع") }
+                    }
+                    TextButton(onClick = { selectedReference = reference; selectedDetailReference = null; showAdd = true }) { Text("إضافة للمخزون") }
+                }
+            }
+        )
+    }
+
+    if (showCommunityPhotoDialog && selectedDetailReference != null) {
+        val reference = selectedDetailReference!!
+        val communityName = listOf(reference.commercialNameEn.orEmpty(), reference.commercialNameAr.orEmpty())
+            .filter { it.isNotBlank() }.joinToString(" | ")
+        CommunityMedicineImageDialog(
+            medicineName = communityName,
+            onDismiss = { showCommunityPhotoDialog = false },
+            onUpload = { imageUri, done ->
+                vm.uploadCommunityMedicineImage(context, communityName, imageUri) { result ->
+                    result.onSuccess { uploaded ->
+                        if (uploaded) communityPhotoRefresh++
+                    }
+                    done(result)
+                }
+            }
         )
     }
 
@@ -815,7 +853,8 @@ private fun ReferenceMedicineProductCard(
     modifier: Modifier,
     canAdd: Boolean,
     onOpen: () -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    photoRefreshKey: Int = 0
 ) {
     Card(
         onClick = onOpen,
@@ -838,7 +877,8 @@ private fun ReferenceMedicineProductCard(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
                         searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
-                            .filter { it.isNotBlank() }.joinToString(" | ")
+                            .filter { it.isNotBlank() }.joinToString(" | "),
+                        refreshKey = photoRefreshKey
                     )
                 }
                 Text(
@@ -884,7 +924,8 @@ private fun ReferenceMedicineProductCard(
                     modifier = Modifier.size(88.dp),
                     contentScale = ContentScale.Fit,
                     searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
-                        .filter { it.isNotBlank() }.joinToString(" | ")
+                        .filter { it.isNotBlank() }.joinToString(" | "),
+                    refreshKey = photoRefreshKey
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

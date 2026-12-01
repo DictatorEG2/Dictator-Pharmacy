@@ -793,3 +793,110 @@ internal fun ManagerDevicesSection(session: SecureSessionStore.Session) {
         }
     }
 }
+
+
+@Composable
+internal fun CommunityMedicineImageDialog(
+    medicineName: String,
+    onDismiss: () -> Unit,
+    onUpload: (String, (Result<Boolean>) -> Unit) -> Unit
+) {
+    val context = LocalContext.current
+    var imageUri by remember(medicineName) { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    var resultIsError by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            imageUri = uri.toString()
+            resultMessage = null
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("إضافة صورة مشتركة") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(medicineName, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
+                if (imageUri != null) {
+                    MedicineImageWithSeal(
+                        model = imageUri,
+                        contentDescription = "الصورة المختارة للدواء",
+                        modifier = Modifier.fillMaxWidth().height(170.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(130.dp),
+                        color = Color(0xFFF0F2F4),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("اختر صورة واضحة لعبوة الدواء", color = Muted)
+                        }
+                    }
+                }
+                OutlinedButton(
+                    enabled = !saving,
+                    onClick = { picker.launch(arrayOf("image/*")) }
+                ) { Text(if (imageUri == null) "اختيار صورة" else "تغيير الصورة") }
+                Text(
+                    "ستُضاف العلامة المائية تلقائيًا: Dictator بالأعلى، رمز الصيدلية في المنتصف، وpharmacy بالأسفل. بعد قبول أول صورة ستظهر لجميع مستخدمي التطبيق.",
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                resultMessage?.let {
+                    Text(
+                        it,
+                        color = if (resultIsError) Color(0xFFB3261E) else Blue,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving && (imageUri != null || resultMessage != null),
+                onClick = {
+                    if (resultMessage != null) {
+                        onDismiss()
+                    } else {
+                        val selectedUri = imageUri ?: return@TextButton
+                        saving = true
+                        onUpload(selectedUri) { result ->
+                            saving = false
+                            result.onSuccess { uploaded ->
+                                resultIsError = false
+                                resultMessage = if (uploaded) {
+                                    "تم نشر الصورة بنجاح، وستظهر لدى مستخدمي التطبيق."
+                                } else {
+                                    "توجد صورة مشتركة لهذا الدواء بالفعل؛ لم يتم استبدالها."
+                                }
+                            }.onFailure {
+                                resultIsError = true
+                                resultMessage = it.message ?: "تعذر نشر الصورة."
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text(
+                    when {
+                        saving -> "جارٍ النشر..."
+                        resultMessage != null -> "تم"
+                        else -> "نشر الصورة للجميع"
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text("إلغاء") }
+        }
+    )
+}

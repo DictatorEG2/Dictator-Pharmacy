@@ -66,6 +66,8 @@ jobs:
         run: node --input-type=module --check < backend/src/index.js
       - name: Test atomic sale-return migration and stock ledger
         run: python backend/tests/atomic_returns.py
+      - name: Test global community medicine image migration and immutable first contribution
+        run: python backend/tests/community_images.py
       - name: Verify live Tarshouby product search returns a real package photo
         run: python tools/test_tarshouby_product_api.py
       - name: Verify secondary Egyptian pharmacy source returns a real package photo
@@ -252,7 +254,9 @@ jobs:
             - Both sources are matched against medicine name and numeric strength/pack details; only pharmacy-hosted real package photos are accepted.
             - Concurrent photo fetching and smaller local cached images improve loading speed and repeat display.
             - No bulk download of the 27K medicine catalogue is performed.
-            - Generated package illustrations, unrelated image search, and pharmacy watermark overlays are not used.
+            - Community-contributed photos for medicines without an available package image are shared across all app users.
+            - Community uploads receive the automatic Dictator Pharmacy watermark and cannot overwrite an existing shared contribution.
+            - Generated package illustrations and unrelated image search are not used.
             - Employee invitation code is entered once; after manager approval the same device credential activates automatically, with no second code.
             - Existing app data and workflows are preserved.
 

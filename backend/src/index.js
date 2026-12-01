@@ -81,6 +81,12 @@ async function createPharmacy(request, env) {
 function normalizeMedicineName(value) {
   return String(value || "").normalize("NFKC").trim().toLocaleLowerCase().replace(/\s+/g, " ");
 }
+function normalizeCommunityMedicineName(value) {
+  return normalizeMedicineName(value)
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
 function validOptionalText(value, max) {
   if (value == null || value === "") return null;
   const text = String(value).trim();
@@ -951,6 +957,26 @@ async function handle(request, env) {
     return json({ deviceId: enrollment.id, pharmacyId: enrollment.pharmacy_id, status: enrollment.status });
   }
 
+  const communityImageMatch = path.match(/^\/v1\/community-medicine-images(?:\/([a-f0-9]{64}))?$/i);
+  if (communityImageMatch && request.method === "GET") {
+    if (communityImageMatch[1]) {
+      const image = await env.DB.prepare("SELECT image_data,mime_type FROM medicine_community_images WHERE medicine_key=?")
+        .bind(communityImageMatch[1]).first();
+      if (!image) return json({ error: "community_image_not_found" }, 404);
+      return new Response(image.image_data, {
+        headers: { "content-type": image.mime_type, "cache-control": "public, max-age=86400, immutable", ...corsHeaders() }
+      });
+    }
+    const rawName = String(url.searchParams.get("name") || "").slice(0, 160);
+    const normalizedName = normalizeCommunityMedicineName(rawName);
+    if (normalizedName.length < 3) return json({ error: "medicine_name_required" }, 400);
+    const medicineKey = await hash(normalizedName);
+    const image = await env.DB.prepare("SELECT medicine_key FROM medicine_community_images WHERE medicine_key=?")
+      .bind(medicineKey).first();
+    if (!image) return json({ error: "community_image_not_found" }, 404);
+    return json({ imageUrl: new URL(request.url).origin + "/v1/community-medicine-images/" + medicineKey });
+  }
+
   const publicImageMatch = path.match(/^\/v1\/medicines\/([a-f0-9-]+)\/image$/i);
   if (publicImageMatch && request.method === "GET") {
     const image = await env.DB.prepare("SELECT image_data,mime_type FROM medicine_images WHERE medicine_id=?")
@@ -965,6 +991,27 @@ async function handle(request, env) {
   if (!device) return json({ error: "authentication_required" }, 401);
   if (path === "/v1/me" && request.method === "GET")
     return json({ deviceId: device.id, deviceName: device.name, role: device.role, status: device.status, pharmacyId: device.pharmacy_id });
+  const communityUploadMatch = path.match(/^\/v1\/community-medicine-images$/i);
+  if (communityUploadMatch && (request.method === "POST" || request.method === "PUT")) {
+    if (device.role !== "manager" && device.role !== "staff") return json({ error: "manager_or_staff_required" }, 403);
+    const rawName = String(url.searchParams.get("name") || "").trim().slice(0, 160);
+    const normalizedName = normalizeCommunityMedicineName(rawName);
+    if (normalizedName.length < 3) return json({ error: "medicine_name_required" }, 400);
+    const mimeType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (mimeType !== "image/jpeg") return json({ error: "jpeg_required" }, 415);
+    const imageBytes = new Uint8Array(await request.arrayBuffer());
+    if (imageBytes.length < 4 || imageBytes.length > 350 * 1024) return json({ error: "image_size_must_be_under_350kb" }, 413);
+    if (imageBytes[0] !== 0xff || imageBytes[1] !== 0xd8 || imageBytes[2] !== 0xff)
+      return json({ error: "invalid_jpeg_image" }, 415);
+    const medicineKey = await hash(normalizedName);
+    const stamp = now();
+    const inserted = await env.DB.prepare("INSERT OR IGNORE INTO medicine_community_images(medicine_key,normalized_name,display_name,mime_type,image_data,created_at) VALUES(?,?,?,'image/jpeg',?,?)")
+      .bind(medicineKey, normalizedName, rawName, imageBytes, stamp).run();
+    const imageUrl = new URL(request.url).origin + "/v1/community-medicine-images/" + medicineKey;
+    const uploaded = (inserted.meta?.changes || 0) > 0;
+    if (uploaded) await audit(env, device.pharmacy_id, device, "community_medicine_image_uploaded", medicineKey, { size: imageBytes.length });
+    return json({ medicineKey, imageUrl, uploaded, alreadyExists: !uploaded }, uploaded ? 201 : 200);
+  }
   const imageUploadMatch = path.match(/^\/v1\/medicines\/([a-f0-9-]+)\/image$/i);
   if (imageUploadMatch && (request.method === "POST" || request.method === "PUT")) {
     if (device.role !== "manager" && device.role !== "staff") return json({ error: "manager_or_staff_required" }, 403);

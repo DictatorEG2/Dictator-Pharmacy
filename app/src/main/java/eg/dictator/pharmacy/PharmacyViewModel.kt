@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import eg.dictator.pharmacy.network.PharmacyDataApi
+import eg.dictator.pharmacy.network.CommunityMedicineImageApi
 import eg.dictator.pharmacy.security.SecureSessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,17 +40,79 @@ private fun compressSharedMedicineImage(context: Context, imageUri: String?): By
         decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
         (decoded.height * scale).toInt().coerceAtLeast(1), true
     ) else decoded
+    val branded = applyDictatorPharmacyWatermark(bitmap)
     val output = ByteArrayOutputStream()
     var quality = 82
     do {
         output.reset()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+        branded.compress(Bitmap.CompressFormat.JPEG, quality, output)
         quality -= 8
     } while (output.size() > 350 * 1024 && quality >= 42)
+    branded.recycle()
     if (bitmap !== decoded) bitmap.recycle()
     decoded.recycle()
     if (output.size() > 350 * 1024) throw IllegalArgumentException("حجم الصورة كبير جدًا حتى بعد الضغط")
     return output.toByteArray()
+}
+
+private fun applyDictatorPharmacyWatermark(source: Bitmap): Bitmap {
+    val branded = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(branded)
+    canvas.drawBitmap(source, 0f, 0f, null)
+    val width = source.width.toFloat()
+    val height = source.height.toFloat()
+    val band = (minOf(width, height) * 0.12f).coerceIn(38f, 88f)
+
+    val barPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(190, 13, 20, 32)
+        style = android.graphics.Paint.Style.FILL
+    }
+    canvas.drawRect(0f, 0f, width, band, barPaint)
+    canvas.drawRect(0f, height - band, width, height, barPaint)
+
+    val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        textSize = band * 0.52f
+        setShadowLayer(band * 0.035f, 0f, 1f, android.graphics.Color.BLACK)
+    }
+    canvas.drawText("Dictator", width / 2f, band * 0.69f, textPaint)
+    canvas.drawText("pharmacy", width / 2f, height - band * 0.28f, textPaint)
+
+    // Small Rod of Asclepius emblem: a staff with a single winding serpent.
+    val cx = width / 2f
+    val cy = height / 2f
+    val radius = minOf(width, height) * 0.105f
+    val sealPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(175, 13, 20, 32)
+        style = android.graphics.Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, radius, sealPaint)
+
+    val staffPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(214, 178, 104)
+        strokeWidth = (radius * 0.11f).coerceAtLeast(2f)
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        style = android.graphics.Paint.Style.STROKE
+    }
+    canvas.drawLine(cx, cy - radius * 0.72f, cx, cy + radius * 0.72f, staffPaint)
+
+    val snakePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(220, 230, 238)
+        strokeWidth = (radius * 0.13f).coerceAtLeast(2.5f)
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        style = android.graphics.Paint.Style.STROKE
+    }
+    val snake = android.graphics.Path().apply {
+        moveTo(cx - radius * 0.04f, cy - radius * 0.62f)
+        cubicTo(cx + radius * 0.88f, cy - radius * 0.48f, cx + radius * 0.82f, cy - radius * 0.05f, cx, cy + radius * 0.02f)
+        cubicTo(cx - radius * 0.82f, cy + radius * 0.10f, cx - radius * 0.78f, cy + radius * 0.48f, cx + radius * 0.03f, cy + radius * 0.60f)
+    }
+    canvas.drawPath(snake, snakePaint)
+    canvas.drawCircle(cx - radius * 0.05f, cy - radius * 0.64f, radius * 0.10f, snakePaint.apply { style = android.graphics.Paint.Style.FILL })
+    return branded
 }
 
 private fun fuzzyMedicineMatches(query: String, candidates: List<MedicineReference>): List<MedicineReference> {
@@ -542,6 +605,33 @@ internal class PharmacyViewModel(
                 if (imageUploadError != null) {
                     done(Result.failure(IllegalStateException("تمت إضافة الدواء والمخزون، لكن تعذر رفع الصورة: " + imageUploadError?.message)))
                 } else done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
+    fun uploadCommunityMedicineImage(
+        context: Context, medicineName: String, imageUri: String,
+        done: (Result<Boolean>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val imageBytes = withContext(Dispatchers.IO) {
+                    compressSharedMedicineImage(context, imageUri)
+                        ?: throw IllegalArgumentException("اختر صورة من الجهاز أولًا")
+                }
+                val result = withContext(Dispatchers.IO) {
+                    CommunityMedicineImageApi.uploadImage(session.token, medicineName, imageBytes)
+                }
+                if (result.uploaded) {
+                    invalidateCommunityMedicineImageLookup(medicineName)
+                    MedicineImageStore.delete(
+                        context,
+                        "community_" + MedicineImageStore.nameId(medicineName)
+                    )
+                }
+                done(Result.success(result.uploaded))
             } catch (error: Exception) {
                 done(Result.failure(error))
             }

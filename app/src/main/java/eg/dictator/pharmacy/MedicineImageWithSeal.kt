@@ -21,15 +21,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import eg.dictator.pharmacy.network.CommunityMedicineImageApi
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Shows only a real package photo supplied by Al-Abdellatif Altarshouby.
- * The photo is fetched on demand and cached on this device after it is first viewed.
- * No bulk catalogue download, Commons search, generated pack, or pharmacy watermark.
+ * Shows verified pharmacy package photos plus globally shared community contributions.
+ * Community images are cached locally after first download and carry the Dictator Pharmacy watermark.
+ * No bulk catalogue download, Commons search, or generated package illustrations are used.
  */
 @Composable
 internal fun MedicineImageWithSeal(
@@ -37,18 +39,21 @@ internal fun MedicineImageWithSeal(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    searchName: String? = null
+    searchName: String? = null,
+    refreshKey: Int = 0,
+    onResolved: ((Boolean) -> Unit)? = null
 ) {
     val appContext = LocalContext.current.applicationContext
-    var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
-    var isResolving by remember(model, searchName) { mutableStateOf(true) }
-    LaunchedEffect(model, searchName) {
+    var resolvedModel by remember(model, searchName, refreshKey) { mutableStateOf<Any?>(null) }
+    var isResolving by remember(model, searchName, refreshKey) { mutableStateOf(true) }
+    LaunchedEffect(model, searchName, refreshKey) {
         isResolving = true
         resolvedModel = null
         val resolved = resolveStoredModel(appContext, model)
             ?: if (!searchName.isNullOrBlank()) findTarshoubyPackagePhoto(appContext, searchName) else null
         resolvedModel = resolved
         isResolving = false
+        onResolved?.invoke(resolved != null)
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (resolvedModel != null) {
@@ -81,6 +86,12 @@ private suspend fun resolveStoredModel(context: Context, model: Any?): Any? {
 }
 
 private val tarshoubyLookupGate = Semaphore(6)
+private const val COMMUNITY_LOOKUP_TTL_MS = 2L * 60L * 1000L
+private val communityLookupCache = ConcurrentHashMap<String, Pair<Long, String?>>()
+
+internal fun invalidateCommunityMedicineImageLookup(rawName: String) {
+    communityLookupCache.remove(MedicineImageStore.nameId(rawName))
+}
 
 internal suspend fun findTarshoubyPackagePhoto(
     context: Context,
@@ -89,8 +100,31 @@ internal suspend fun findTarshoubyPackagePhoto(
 ): File? {
     val app = context.applicationContext
     val cacheId = MedicineImageStore.nameId(rawName)
-    if (forceRefresh) MedicineImageStore.delete(app, cacheId)
-    else MedicineImageStore.cached(app, cacheId)?.let { return it }
+    val communityCacheId = "community_$cacheId"
+    if (forceRefresh) {
+        MedicineImageStore.delete(app, cacheId)
+        MedicineImageStore.delete(app, communityCacheId)
+    }
+    // Community-contributed photos take priority over website lookups and are shared globally.
+    if (!forceRefresh) MedicineImageStore.cached(app, communityCacheId)?.let { return it }
+    try {
+        val nowMs = System.currentTimeMillis()
+        val cachedLookup = communityLookupCache[cacheId]
+            ?.takeIf { nowMs - it.first < COMMUNITY_LOOKUP_TTL_MS }
+        val sharedUrl = if (cachedLookup != null) cachedLookup.second else {
+            val found = withContext(Dispatchers.IO) {
+                CommunityMedicineImageApi.findImageUrl(rawName)
+            }
+            communityLookupCache[cacheId] = nowMs to found
+            found
+        }
+        if (!sharedUrl.isNullOrBlank()) {
+            MedicineImageStore.obtain(app, communityCacheId, sharedUrl)?.let { return it }
+        }
+    } catch (_: Exception) {
+        // Keep normal pharmacy-site photo lookup available if the community service is offline.
+    }
+    if (!forceRefresh) MedicineImageStore.cached(app, cacheId)?.let { return it }
     if (!forceRefresh && MedicineImageStore.recentlyMissed(app, cacheId)) return null
 
     val variants = rawName.split("|")
