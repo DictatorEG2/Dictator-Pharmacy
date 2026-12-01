@@ -1,0 +1,37 @@
+name: Integrate uploaded pharmacy 0.4.2 archive
+
+on:
+  push:
+    branches:
+      - integrate/pharmacy-0.4.2-upload
+
+permissions:
+  contents: write
+
+jobs:
+  extract-and-commit:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integrate/pharmacy-0.4.2-upload
+          fetch-depth: 0
+      - name: Extract and overlay archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="Dictator-Pharmacy-0.4.2 (1).zip"
+          test -f "$archive"
+          mkdir -p /tmp/pharmacy-archive
+          unzip -q "$archive" -d /tmp/pharmacy-archive
+          source_dir="$(find /tmp/pharmacy-archive -type f -path '*/app/build.gradle.kts' -printf '%h\n' | sed 's#/app$##' | head -n1)"
+          test -n "$source_dir"
+          rsync -a --exclude='.git/' "$source_dir/" ./
+          rm -f "$archive"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Integrate pharmacy app source 0.4.2'
+            git push origin HEAD:integrate/pharmacy-0.4.2-upload
+          fi
