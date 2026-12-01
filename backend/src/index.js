@@ -83,9 +83,9 @@ function normalizeMedicineName(value) {
 }
 function normalizeCommunityMedicineName(value) {
   return normalizeMedicineName(value)
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
     .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 function validOptionalText(value, max) {
   if (value == null || value === "") return null;
