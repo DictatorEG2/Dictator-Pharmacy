@@ -199,8 +199,14 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
                                 error = "تم إرسال الطلب. انتظر موافقة المدير، وسيتم فتح التطبيق تلقائيًا."
                                 while (true) {
                                     kotlinx.coroutines.delay(2500)
-                                    val status = withContext(Dispatchers.IO) {
-                                        PharmacyApi.enrollmentStatus(pendingToken)
+                                    val status = try {
+                                        withContext(Dispatchers.IO) {
+                                            PharmacyApi.enrollmentStatus(pendingToken)
+                                        }
+                                    } catch (_: Exception) {
+                                        // Temporary network loss must not force the employee to repeat the invite.
+                                        kotlinx.coroutines.delay(3000)
+                                        continue
                                     }
                                     when (status) {
                                         "active" -> {
