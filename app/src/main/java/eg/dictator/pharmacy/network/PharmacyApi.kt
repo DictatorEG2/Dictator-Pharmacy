@@ -59,6 +59,25 @@ object PharmacyApi {
         }
     }
 
+    fun enrollmentStatus(token: String): String {
+        require(token.matches(Regex("^[a-f0-9]{64}$"))) { "رمز تسجيل الموظف غير صالح" }
+        val connection = URL("$BASE_URL/v1/enrollment/status").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = JSONObject(stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty())
+            if (status !in 200..299) throw IOException("تعذر التحقق من طلب الانضمام")
+            return response.optString("status")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun signInWithDeviceToken(token: String): PharmacyRegistration {
         require(token.matches(Regex("^[a-f0-9]{64}$"))) { "رمز الدخول غير صحيح" }
         val connection = (URL("$BASE_URL/v1/me").openConnection() as HttpURLConnection)
