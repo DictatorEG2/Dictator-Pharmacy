@@ -54,8 +54,15 @@ internal object MedicinePackageImages {
 
     fun forName(name: String): String? = find(listOf(name) + name.split('/'))
 
-    fun isPharmacySiteImage(image: String?): Boolean =
-        image?.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/") == true
+    fun sourceLabel(image: String?): String? = when {
+        image?.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/") == true ->
+            "مصدر الصورة: صيدلية الطرشوبي"
+        image?.startsWith("https://elsaeedpharmacyeg.com/") == true ->
+            "مصدر الصورة: صيدليات السعيد"
+        else -> null
+    }
+
+    fun isPharmacySiteImage(image: String?): Boolean = sourceLabel(image) != null
 
     // Retained for callers from older screens; this resolver no longer uses bundled image sets.
     fun isDatasetImage(image: String?): Boolean = false
