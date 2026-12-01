@@ -279,8 +279,10 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var selectedCatalogueCategory by remember { mutableStateOf<String?>(null) }
     var expandedWebsiteCategory by remember { mutableStateOf<String?>(null) }
     var selectedWebsiteSubcategory by remember { mutableStateOf<String?>(null) }
+    var catalogueLayout by remember { mutableIntStateOf(0) } // 0 = product grid, 1 = compact list
     val medicines by vm.medicines.collectAsState()
     val allMedicines by vm.allMedicines.collectAsState()
+    val stockByNormalizedName = remember(allMedicines) { allMedicines.associateBy { normalizeMedicineQuery(it.name) } }
     val referenceMedicines by vm.referenceMedicines.collectAsState()
     val referenceMedicineCount by vm.referenceMedicineCount.collectAsState()
     val referencePageIndex by vm.referencePageIndex.collectAsState()
@@ -496,6 +498,23 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                         Text(websiteMedicineCategories.firstOrNull { it.key == selectedCatalogueCategory }?.label ?: "القسم المحدد", color = Blue, fontWeight = FontWeight.Bold)
                         selectedSectionCount?.let { count -> Text("عدد الأدوية في هذا القسم: $count", color = Muted, style = MaterialTheme.typography.labelMedium) }
                     }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("طريقة العرض", color = Muted, style = MaterialTheme.typography.labelMedium)
+                        FilterChip(
+                            selected = catalogueLayout == 0,
+                            onClick = { catalogueLayout = 0 },
+                            label = { Text("شبكة المنتجات") }
+                        )
+                        FilterChip(
+                            selected = catalogueLayout == 1,
+                            onClick = { catalogueLayout = 1 },
+                            label = { Text("قائمة") }
+                        )
+                    }
                     OfflinePhotosCard(
                         state = imagePrefetch,
                         onStartStock = { vm.startImagePrefetch(context, wholeCatalogue = false) },
@@ -514,52 +533,51 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                         }
                         Text(emptyMessage, color = Muted)
                     }
-                    referenceMedicines.forEach { reference ->
-                        val normalizedAr = normalizeMedicineQuery(reference.commercialNameAr)
-                        val normalizedEn = normalizeMedicineQuery(reference.commercialNameEn)
-                        val normalizedCombined = normalizeMedicineQuery(
-                            reference.commercialNameAr + " / " + reference.commercialNameEn
-                        )
-                        val normalizedWithoutSeparator = normalizeMedicineQuery(
-                            reference.commercialNameAr + " " + reference.commercialNameEn
-                        )
-                        val existingMedicine = allMedicines.firstOrNull {
-                            val savedName = normalizeMedicineQuery(it.name)
-                            savedName == normalizedAr ||
-                                savedName == normalizedEn ||
-                                savedName == normalizedCombined ||
-                                savedName == normalizedWithoutSeparator
-                        }
+                    val productCards = referenceMedicines.map { reference ->
+                        val names = listOf(
+                            normalizeMedicineQuery(reference.commercialNameAr),
+                            normalizeMedicineQuery(reference.commercialNameEn),
+                            normalizeMedicineQuery(reference.commercialNameAr + " " + reference.commercialNameEn),
+                            normalizeMedicineQuery(reference.commercialNameAr + " / " + reference.commercialNameEn)
+                        ).filter { it.isNotBlank() }.distinct()
+                        val existingMedicine = names.firstNotNullOfOrNull { stockByNormalizedName[it] }
                         val savedImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
                         val isUserLocalImage = savedImage?.startsWith("content://") == true ||
                             savedImage?.startsWith("file://") == true
-                        // Prefer a verified exact catalogue package photo over an old remote URL
-                        // that may have expired. Preserve user-selected local images.
                         val packageImage = if (isUserLocalImage) savedImage
                             else MedicinePackageImages.forReference(context, reference) ?: savedImage
-                        Card(onClick = { selectedDetailReference = reference }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                MedicineImageWithSeal(                                    model = packageImage,
-                                    contentDescription = "صورة مرجعية لعبوة " + reference.commercialNameAr,
-                                    modifier = Modifier.size(68.dp),
-                                    contentScale = ContentScale.Fit,
-                                    searchName = listOf(reference.commercialNameEn, reference.commercialNameAr).filter { it.isNotBlank() }.joinToString(" | ")
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
-                                    Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
-                                        Text("مصدر الصورة: موقع صيدلية العبد اللطيف الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    }
-                                    Text("السعر المرجعي: " + (reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "غير متاح"), color = Blue, style = MaterialTheme.typography.labelMedium)
-                                    if (existingMedicine != null) Text("في مخزون الصيدلية: " + existingMedicine.quantity, color = Blue, style = MaterialTheme.typography.labelSmall)
+                        Triple(reference, existingMedicine, packageImage)
+                    }
+                    if (catalogueLayout == 0) {
+                        productCards.chunked(2).forEach { rowCards ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                rowCards.forEach { (reference, existingMedicine, packageImage) ->
+                                    ReferenceMedicineProductCard(
+                                        reference = reference,
+                                        existingMedicine = existingMedicine,
+                                        packageImage = packageImage,
+                                        grid = true,
+                                        onOpen = { selectedDetailReference = reference },
+                                        onAdd = { selectedReference = reference; showAdd = true }
+                                    )
                                 }
-                                if (existingMedicine == null && session.role == "manager") {
-                                    TextButton(onClick = { selectedReference = reference; showAdd = true }) { Text("إضافة للمخزون") }
-                                }
+                                if (rowCards.size == 1) Spacer(Modifier.weight(1f))
                             }
+                        }
+                    } else {
+                        productCards.forEach { (reference, existingMedicine, packageImage) ->
+                            ReferenceMedicineProductCard(
+                                reference = reference,
+                                existingMedicine = existingMedicine,
+                                packageImage = packageImage,
+                                grid = false,
+                                onOpen = { selectedDetailReference = reference },
+                                onAdd = { selectedReference = reference; showAdd = true }
+                            )
                         }
                     }
                     if (referenceMedicines.size == 20 * (referencePageIndex + 1)) {
@@ -795,3 +813,102 @@ private fun OfflinePhotosCard(
         }
     }
 }
+
+/** Product-style catalogue card inspired by the pharmacy website's grid/list catalogue. */
+@Composable
+private fun ReferenceMedicineProductCard(
+    reference: MedicineReference,
+    existingMedicine: Medicine?,
+    packageImage: String?,
+    grid: Boolean,
+    onOpen: () -> Unit,
+    onAdd: () -> Unit
+) {
+    Card(
+        onClick = onOpen,
+        modifier = if (grid) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        if (grid) {
+            Column(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(142.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MedicineImageWithSeal(
+                        model = packageImage,
+                        contentDescription = "صورة عبوة " + reference.commercialNameAr,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
+                            .filter { it.isNotBlank() }.joinToString(" | ")
+                    )
+                }
+                Text(
+                    reference.commercialNameAr.ifBlank { reference.commercialNameEn },
+                    color = Color(0xFF172B36),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    minLines = 2,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    reference.commercialNameEn,
+                    color = Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+                Text(
+                    reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "السعر غير متاح",
+                    color = Blue,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    if (existingMedicine != null) "في مخزونك: ${existingMedicine.quantity}" else "غير مضاف للمخزون",
+                    color = if (existingMedicine != null) Blue else Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
+                )
+                if (existingMedicine == null && onAdd != {}) {
+                    TextButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+                        Text("إضافة للمخزون")
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MedicineImageWithSeal(
+                    model = packageImage,
+                    contentDescription = "صورة عبوة " + reference.commercialNameAr,
+                    modifier = Modifier.size(88.dp),
+                    contentScale = ContentScale.Fit,
+                    searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
+                        .filter { it.isNotBlank() }.joinToString(" | ")
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
+                    Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "السعر غير متاح", color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    Text(if (existingMedicine != null) "في مخزونك: ${existingMedicine.quantity}" else "غير مضاف للمخزون", color = if (existingMedicine != null) Blue else Muted, style = MaterialTheme.typography.labelSmall)
+                    if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
+                        Text("صورة من موقع الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+                if (existingMedicine == null) {
+                    TextButton(onClick = onAdd) { Text("إضافة") }
+                }
+            }
+        }
+    }
+}
+
