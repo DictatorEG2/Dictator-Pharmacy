@@ -414,6 +414,33 @@ internal class PharmacyViewModel(
             } catch (e: Exception) { done(Result.failure(e)) }
         }
     }
+    private val pendingDebtAppendOperations = mutableMapOf<String, String>()
+
+    fun appendDebtItems(id: Long, lines: List<DebtLineRequest>, done: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                require(lines.isNotEmpty()) { "أضف صنفًا واحدًا على الأقل" }
+                val debt = dao.debtById(id) ?: error("المديونية غير موجودة")
+                val remoteSaleId = debt.remoteSaleId ?: error("هذه المديونية غير مرتبطة بالخادم")
+                val remoteLines = lines.map { line ->
+                    val medicine = dao.medicineById(line.medicineId) ?: error("أحد الأصناف لم يعد موجودًا")
+                    val remoteId = medicine.remoteId ?: error("أحد الأصناف غير مرتبط بالمخزون السحابي")
+                    remoteId to line.quantity
+                }
+                val operationKey = id.toString() + "|" + remoteLines.sortedBy { it.first }.joinToString("|") { "${it.first}:${it.second}" }
+                val operationId = pendingDebtAppendOperations.getOrPut(operationKey) { java.util.UUID.randomUUID().toString() }
+                withContext(Dispatchers.IO) {
+                    PharmacyDataApi.appendSaleItems(session.token, remoteSaleId, operationId, remoteLines)
+                }
+                pendingDebtAppendOperations.remove(operationKey)
+                refreshCloudCatalog()
+                done(Result.success(Unit))
+            } catch (error: Exception) {
+                done(Result.failure(error))
+            }
+        }
+    }
+
     fun payDebt(id: Long, amount: Double, done: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             try {
