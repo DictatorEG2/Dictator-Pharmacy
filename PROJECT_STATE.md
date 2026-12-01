@@ -194,3 +194,40 @@ Last updated: 2026-11-29
 - Existing user-selected local photos remain preferred. Exact bundled package photos remain preferred over generic online candidates.
 - Android version bumped to 0.4.0 (versionCode 13). CI APK verification now counts only actual files under the bundled pharmacy-site image directory, avoiding a directory-entry false count.
 - Physical-device testing is still required to confirm network lookup and image rendering on-device. Do not claim every catalogue item has a verified package photo.
+
+## 2026-11-30 — v0.4.1: review fixes and guaranteed medicine images
+- AndroidManifest.xml contained a stray literal `\n` after the `<manifest>` tag; removed.
+- MedicineReferenceImporter: the bundled `egyptian-drugs.csv` is downloaded by CI and is absent from the repository. If the asset was missing the importer returned silently and the catalogue stayed empty; it now falls back to the network. Optional columns (for example `units`) no longer throw when absent from the CSV.
+- MedicineDao website-category query: `LIKE '%ear%'` also matched "heart"/"clear", `%renal%` matched "adrenal", `%oral%` matched every oral-route drug. Replaced with whole-word GLOB matches and specific mouth-care terms.
+- Images: `MedicineImageWithSeal` now never leaves a blank box. Order is: user photo -> bundled exact photos -> bulk photos (`medicine-bulk-image-map.tsv`) -> online Wikimedia Commons lookup -> generated illustrative pack (`MedicineIllustration.kt`, shape chosen from the dosage form, labelled "صورة توضيحية"). The generated pack is NOT a real photograph.
+- Online lookup is limited to 3 concurrent requests, uses a SHA-1 cache key, and caches misses for 3 days (network errors are not cached).
+- New `tools/bulk_fetch_medicine_images.py` and workflow `collect-medicine-package-photos.yml`: run from the Actions tab (GitHub has internet) to download photos in bulk, with licence/author/source recorded per photo, and commit them to branch `bulk-medicine-photos`. Not run yet; no bulk photos are bundled in this version.
+- Not verified: the Kotlin changes were not compiled in the authoring sandbox (no Android SDK or network). The Android CI run must pass before any release.
+
+
+## 2026-12-01 — v0.4.2 (versionCode 15): offline photos and exact sections
+- Photos found online are saved permanently on the phone (MedicineImageStore) and an in-app card pre-downloads them (MedicineImagePrefetcher). Display order: user photo -> bundled assets -> saved photo -> Commons lookup (then saved) -> labelled illustration.
+- Sections: MedicineClassifier classifies every catalogue drug once at import (whole-word matching of the therapeutic class; `uses` text only when the class matches nothing). Results are stored in the new table `medicine_reference_class` (Room DB version 14, migration 13->14). Added a "vitamins" and an "other" section. Bump MedicineClassifier.VERSION whenever the rules or taxonomy order change.
+- Fixed: catalogue "show 20 more" replaced the list instead of extending it (offset paging); import now falls back to the network when the bundled CSV is missing/unreadable and tolerates missing optional columns and multi-line quoted fields.
+- NOT verified: this version was written without an Android SDK or internet. It has not been compiled or run. Push to a feature branch and wait for the Android CI to pass before merging.
+- The real drug-class text of the 27k catalogue could not be inspected, so section coverage must be checked on a device (open each section and look for empty or odd ones), then adjust the term lists in WebsiteMedicineTaxonomy.kt / MedicineClassifier.kt.
+
+## 2026-12-01 — correction: pharmacy website photos load online, not from APK assets
+
+- Corrected the v0.4.2 integration after review: the 23 Al-Abdellatif Altarshouby entries are curated product-variant CDN URL mappings, not a set of 23 files that should be bundled into the app.
+- `MedicinePackageImages.Match.url` now returns the original HTTPS CDN URL instead of converting it to `file:///android_asset/pharmacy_site_images/...`.
+- `MedicineImageWithSeal` already routes HTTPS models through `MedicineImageStore.obtain`: it downloads the image on demand, resizes it, and stores a private on-device copy. This is not a build-time download and does not put the image in the APK.
+- Updated `isPharmacySiteImage` to recognize the pharmacy CDN URL so source labels remain accurate.
+- Removed the build-time 23-photo download step from both debug and signed-release jobs, removed the requirement to package exactly 23 images, and changed signed-APK validation to fail if pharmacy-site image files are bundled.
+- Deleted the obsolete `tools/download_pharmacy_site_package_images.py` bundler and corrected `docs/MEDICINE_IMAGE_ATTRIBUTION.md`.
+- The 23 URLs cover only mapped product variants; they do not represent all medicines on the website or the whole catalogue. Unmapped products continue through the existing online fallback and labelled illustration behavior.
+- Current branch: `integrate/pharmacy-0.4.2-upload`. Verify Android debug build, signed release build, signature, and backend checks on the latest commit before any merge or update. No APK is approved for installation until those checks pass.
+
+## 2026-12-01 — improve main medicine-section classification
+
+- Updated `MedicineClassifier.VERSION` from 1 to 2 so existing installs recompute stored section assignments automatically after the next catalogue import/classification check.
+- Main sections and sub-sections now use both the catalogue's therapeutic-class (`description`) field and its stated `uses` field, merging matching results. A broad class such as "antibiotic" no longer prevents a medicine with a specific eye/urinary indication from also appearing in the relevant section.
+- Expanded neurological matching to include brain/CNS/cerebral/nootropic/cognitive/memory/dementia/stroke terms and Arabic "المخ"/"الدماغ". Expanded cardiovascular matching for antianginal and antiarrhythmic class variants.
+- Existing section filters still query precomputed classification rows, so browsing does not scan all catalogue text on every tap. Reclassification runs once after the classifier version changes.
+- Android CI must confirm compilation. Actual catalogue coverage still requires reviewing the rendered results on a device; no claim is made that every mapping is now clinically perfect.
+

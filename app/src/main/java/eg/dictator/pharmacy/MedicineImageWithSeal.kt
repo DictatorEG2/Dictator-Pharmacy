@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import androidx.compose.foundation.Canvas
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.layout.ContentScale
 
 /**
@@ -47,28 +50,25 @@ internal fun MedicineImageWithSeal(
     val scope = rememberCoroutineScope()
     var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
     var fallbackAttempted by remember(model, searchName) { mutableStateOf(false) }
+    // True when no real photo could be found: a generated illustration is shown instead of a blank box.
+    var showIllustration by remember(model, searchName) { mutableStateOf(false) }
     LaunchedEffect(model, searchName) {
         fallbackAttempted = false
-        // Decode bundled Android assets directly. This avoids relying on Coil's URI
-        // fetcher for file:///android_asset paths, which can leave a blank image view.
-        val assetPrefix = "file:///android_asset/"
-        resolvedModel = if (model is String && model.startsWith(assetPrefix)) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    appContext.assets.open(model.removePrefix(assetPrefix)).use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                }.getOrNull()
-            }
-        } else {
-            model
+        showIllustration = false
+        // 1) Photo bundled in the APK, a photo already saved on the phone, or one saved right now.
+        var resolved = resolveStoredModel(appContext, model)
+        // 2) Otherwise search by name; a found photo is saved permanently so it works offline later.
+        if (resolved == null && !searchName.isNullOrBlank()) {
+            resolved = findPackagePhoto(appContext, searchName)
         }
-        // Search automatically only when no bundled/curated image is available.
-        if (resolvedModel == null && !searchName.isNullOrBlank()) {
-            resolvedModel = searchCommonsPackageImage(appContext, searchName)
-        }
+        resolvedModel = resolved
+        if (resolved == null) showIllustration = true
     }
     Box(modifier) {
+        if (showIllustration && resolvedModel == null) {
+            MedicineIllustration(name = searchName ?: contentDescription, modifier = Modifier.fillMaxSize())
+            return@Box
+        }
         AsyncImage(
             model = resolvedModel,
             contentDescription = contentDescription,
@@ -78,8 +78,13 @@ internal fun MedicineImageWithSeal(
                 if (!fallbackAttempted && !searchName.isNullOrBlank()) {
                     fallbackAttempted = true
                     scope.launch {
-                        resolvedModel = searchCommonsPackageImage(appContext, searchName, forceRefresh = true)
+                        val retry = findPackagePhoto(appContext, searchName, forceRefresh = true)
+                        resolvedModel = retry
+                        if (retry == null) showIllustration = true
                     }
+                } else {
+                    resolvedModel = null
+                    showIllustration = true
                 }
             }
         )
@@ -171,67 +176,103 @@ internal fun MedicineImageWithSeal(
 }
 
 
+private const val ASSET_PREFIX = "file:///android_asset/"
+
+/**
+ * Turns a model into something that displays without internet:
+ *  - bundled asset      -> decoded bitmap
+ *  - https address      -> the photo saved on the phone (downloaded and saved first if needed)
+ *  - anything else (content://, file://, File, Bitmap) -> unchanged
+ * Returns null when an https photo is not saved yet and cannot be downloaded now.
+ */
+private suspend fun resolveStoredModel(context: Context, model: Any?): Any? {
+    if (model !is String) return model
+    return when {
+        model.startsWith(ASSET_PREFIX) -> withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open(model.removePrefix(ASSET_PREFIX)).use { stream -> BitmapFactory.decodeStream(stream) }
+            }.getOrNull()
+        }
+        model.startsWith("https://") -> MedicineImageStore.obtain(context, MedicineImageStore.urlId(model), model)
+        else -> model
+    }
+}
+
 /**
  * Online fallback for medicines without a bundled exact package photo.
  * English and Arabic trade names are tried separately. Candidates must match the
  * leading brand token and the strength/name tokens; generic drug illustrations are rejected.
+ * The photo that is found is saved on the phone (see [MedicineImageStore]) and the saved file is
+ * returned, so the next display needs no internet.
  */
-private suspend fun searchCommonsPackageImage(context: Context, rawName: String, forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
+private val lookupGate = Semaphore(3)
+
+internal suspend fun findPackagePhoto(context: Context, rawName: String, forceRefresh: Boolean = false): File? {
+    val app = context.applicationContext
+    val id = MedicineImageStore.nameId(rawName)
+    if (forceRefresh) MedicineImageStore.delete(app, id)
+    else MedicineImageStore.cached(app, id)?.let { return it }
+    // Do not hit the network again for every scroll when a lookup recently found nothing.
+    if (!forceRefresh && MedicineImageStore.recentlyMissed(app, id)) return null
+    val url = try {
+        lookupGate.withPermit { queryCommonsThumbnail(rawName) }
+    } catch (_: Exception) {
+        // Network errors are not remembered as misses so the lookup is retried when back online.
+        return null
+    }
+    if (url == null) {
+        MedicineImageStore.markMissed(app, id)
+        return null
+    }
+    return MedicineImageStore.obtain(app, id, url)
+}
+
+/** Returns the best matching thumbnail address, null when Commons has no suitable photo; throws on network errors. */
+private suspend fun queryCommonsThumbnail(rawName: String): String? = withContext(Dispatchers.IO) {
     val variants = rawName.split("|").map { it.trim().replace(Regex("\\s+"), " ").take(100) }
         .filter { it.length >= 3 }.distinct()
     if (variants.isEmpty()) return@withContext null
-    try {
-        val key = "v3_" + rawName.lowercase().hashCode().toUInt().toString(16)
-        val prefs = context.getSharedPreferences("medicine_package_photo_cache", Context.MODE_PRIVATE)
-        if (forceRefresh) prefs.edit().remove(key).apply()
-        if (!forceRefresh) prefs.getString(key, null)?.takeIf { it.startsWith("https://") }?.let {
-            return@withContext it
+    val ignored = setOf("medicine", "medicines", "tablet", "tablets", "capsule", "capsules",
+        "package", "packaging", "photo", "image", "drug", "drugs", "mg", "ml", "tab", "cap")
+    for (query in variants) {
+        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 && it !in ignored }
+        if (tokens.isEmpty()) continue
+        val url = URL(
+            "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+                "&gsrnamespace=6&gsrlimit=30&gsrsearch=" + Uri.encode(query + " medicine") +
+                "&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json"
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 10000
+            setRequestProperty("User-Agent", "DictatorPharmacy/0.4.2 (medicine package image lookup)")
         }
-        val ignored = setOf("medicine", "medicines", "tablet", "tablets", "capsule", "capsules",
-            "package", "packaging", "photo", "image", "drug", "drugs", "mg", "ml", "tab", "cap")
-        for (query in variants) {
-            val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.length >= 3 && it !in ignored }
-            if (tokens.isEmpty()) continue
-            val url = URL(
-                "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
-                    "&gsrnamespace=6&gsrlimit=30&gsrsearch=" + Uri.encode(query + " medicine") +
-                    "&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json"
-            )
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("User-Agent", "DictatorPharmacy/0.4 (medicine package image lookup)")
-            }
-            if (connection.responseCode !in 200..299) {
-                connection.disconnect()
-                continue
-            }
-            val json = connection.inputStream.bufferedReader().use { it.readText() }
+        val json = try {
+            if (connection.responseCode !in 200..299) null
+            else connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
             connection.disconnect()
-            val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages") ?: continue
-            val brandToken = tokens.first()
-            val requiredMatches = if (tokens.size <= 2) tokens.size else (tokens.size + 1) / 2
-            val candidate = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
-                .mapNotNull { page ->
-                    val title = page.optString("title").lowercase()
-                    val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
-                    val thumb = info?.optString("thumburl").orEmpty()
-                    val mime = info?.optString("mime").orEmpty()
-                    val matched = tokens.count { title.contains(it) }
-                    if (thumb.startsWith("https://") && mime.startsWith("image/") &&
-                        title.contains(brandToken) && matched >= requiredMatches) {
-                        Triple(thumb, matched, title.length)
-                    } else null
-                }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third })
-                .firstOrNull()?.first
-            if (candidate != null) {
-                prefs.edit().putString(key, candidate).apply()
-                return@withContext candidate
-            }
         }
-        null
-    } catch (_: Exception) {
-        null
+        if (json == null) continue
+        val pages = JSONObject(json).optJSONObject("query")?.optJSONObject("pages") ?: continue
+        val brandToken = tokens.first()
+        val requiredMatches = if (tokens.size <= 2) tokens.size else (tokens.size + 1) / 2
+        val candidate = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }
+            .mapNotNull { page ->
+                val title = page.optString("title").lowercase()
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0)
+                val thumb = info?.optString("thumburl").orEmpty()
+                val mime = info?.optString("mime").orEmpty()
+                val matched = tokens.count { title.contains(it) }
+                // Raster photos only: SVG/PDF/audio files on Commons are diagrams, not package photos.
+                if (thumb.startsWith("https://") && mime.startsWith("image/") && mime != "image/svg+xml" &&
+                    title.contains(brandToken) && matched >= requiredMatches) {
+                    Triple(thumb, matched, title.length)
+                } else null
+            }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third })
+            .firstOrNull()?.first
+        if (candidate != null) return@withContext candidate
     }
+    null
 }

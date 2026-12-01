@@ -1,9 +1,10 @@
 package eg.dictator.pharmacy
 
 /**
- * The 23 main groups and 103 subgroups captured from the pharmacy website.
- * Subgroup filters use specific English therapeutic-class fragments from the
- * Egyptian reference catalogue because its description field is not Arabic.
+ * The main groups and subgroups captured from the pharmacy website (plus vitamins and a
+ * catch-all "other" group). Matching is done once at import time by [MedicineClassifier]
+ * using whole-word therapeutic-class terms from the Egyptian reference catalogue, whose
+ * description field is English.
  */
 internal data class WebsiteMedicineCategory(
     val key: String,
@@ -111,12 +112,15 @@ private val websiteSubcategoryTerms = mapOf(
     "الإقلاع عن التدخين" to listOf("smoking cessation", "nicotinic agonist", "nicotine replacement"),
     "الأمصال" to listOf("vaccine", "immunoglobulin", "serum"),
     "مضاد للأورام" to listOf("antineoplastic", "anti-neoplastic", "chemotherapy", "cytotoxic"),
-    "العلاج الهرموني" to listOf("hormonal therapy", "hormonal"),
+    "العلاج الهرموني" to listOf("hormonal therapy", "antiestrogen", "anti estrogen", "aromatase inhibitor", "antiandrogen", "anti androgen", "gnrh"),
     "سرطان البروستاتا" to listOf("prostate tumors", "prostate cancer"),
     "أدوية الخصوبة" to listOf("fertility", "infertility", "ovulation inducer", "gonadotrophin"),
     "أدوية الاضطرابات المناعية" to listOf("monoclonal antibody", "monoclonal antibodies"),
     "التهاب المفصل الروماتويدي" to listOf("rheumatoid arthritis", "anti-rheumatic", "dmard"),
-    "الأدوية المتخصصة" to listOf("specialty medications", "specialty drug")
+    "الأدوية المتخصصة" to listOf("specialty medications", "specialty drug"),
+    "فيتامينات" to listOf("vitamin", "multivitamin", "فيتامين"),
+    "معادن وأملاح" to listOf("mineral", "calcium", "iron supplement", "zinc", "magnesium", "potassium", "كالسيوم", "حديد", "زنك", "مغنيسيوم"),
+    "مكملات غذائية" to listOf("supplement", "nutritional", "dietary", "food supplement", "مكمل غذائي", "مكملات غذائية")
 )
 
 internal fun websiteMedicineSubcategorySearchTerms(label: String): List<String> =
@@ -207,5 +211,17 @@ internal val websiteMedicineCategories = listOf(
     WebsiteMedicineCategory("specialized", "الأدوية المتخصصة", listOf(
         "أدوية الخصوبة", "أدوية الاضطرابات المناعية", "التهاب المفصل الروماتويدي",
         "الأدوية المتخصصة"
-    ))
+    )),
+    // Not on the pharmacy website, but the Egyptian catalogue has thousands of vitamins and
+    // supplements that would otherwise be unreachable from the category browser.
+    WebsiteMedicineCategory("vitamins", "الفيتامينات والمكملات", listOf(
+        "فيتامينات", "معادن وأملاح", "مكملات غذائية"
+    )),
+    // Catch-all so that no catalogue drug is hidden: shows drugs whose class matched no section.
+    WebsiteMedicineCategory(OTHER_CATEGORY_KEY, "أدوية أخرى", emptyList())
 )
+
+internal const val OTHER_CATEGORY_KEY = "other"
+
+/** Stable key of a subcategory: "<categoryKey>:<position in the category's list>". */
+internal fun websiteSubcategoryKey(categoryKey: String, index: Int): String = "$categoryKey:$index"

@@ -247,49 +247,83 @@ internal class PharmacyViewModel(
     val searchText = MutableStateFlow("")
     private val referencePage = MutableStateFlow(0)
     private val categoryFilter = MutableStateFlow<String?>(null)
-    private val subcategoryFilter = MutableStateFlow<List<String>?>(null)
+    private val subcategoryFilter = MutableStateFlow<String?>(null)
     fun setCategoryFilter(value: String?) {
         referencePage.value = 0
         categoryFilter.value = value
         subcategoryFilter.value = null
     }
+    /** [value] is a key from websiteSubcategoryKey(), e.g. "pain:2". */
     fun setSubcategoryFilter(value: String?) {
         referencePage.value = 0
-        subcategoryFilter.value = value?.let(::websiteMedicineSubcategorySearchTerms)
+        subcategoryFilter.value = value
     }
     fun setSearchText(value: String) {
         referencePage.value = 0
         searchText.value = value
     }
     fun loadMoreReferenceMedicines() { referencePage.value += 1 }
+    private val pageSize = 20
+    // Each page re-queries from the start with a growing limit, so the list keeps the items of
+    // earlier pages. (Offset-only paging replaced the list with just the newest 20 items and
+    // made the "show more" button disappear after the first click.)
     val referenceMedicines = combine(searchText, categoryFilter, subcategoryFilter, referencePage) { query, category, subcategory, page ->
         listOf(query, category, subcategory, page)
     }.flatMapLatest { values ->
         val query = values[0] as String
         val category = values[1] as String?
-        val subcategory = values[2] as List<String>?
+        val subcategory = values[2] as String?
         val page = values[3] as Int
+        val limit = pageSize * (page + 1)
         val normalized = normalizeMedicineQuery(query)
         when {
-            subcategory != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteSubcategory(
-                term1 = subcategory.getOrNull(0).orEmpty(),
-                term2 = subcategory.getOrNull(1).orEmpty(),
-                term3 = subcategory.getOrNull(2).orEmpty(),
-                term4 = subcategory.getOrNull(3).orEmpty(),
-                term5 = subcategory.getOrNull(4).orEmpty(),
-                term6 = subcategory.getOrNull(5).orEmpty(),
-                term7 = subcategory.getOrNull(6).orEmpty(),
-                term8 = subcategory.getOrNull(7).orEmpty(),
-                limit = 20, offset = page * 20
-            )
-            category != null && normalized.isBlank() -> dao.searchMedicineReferenceWebsiteCategory(category, limit = 20, offset = page * 20)
-            normalized.isBlank() -> dao.browseMedicineReference(limit = 20, offset = page * 20)
-            else -> dao.searchMedicineReference(normalized, limit = 20, offset = page * 20).flatMapLatest { exact ->
+            subcategory != null && normalized.isBlank() -> dao.medicineReferencesBySubcategory(subcategory, limit, 0)
+            category != null && normalized.isBlank() -> dao.medicineReferencesByCategory(category, limit, 0)
+            normalized.isBlank() -> dao.browseMedicineReference(limit = limit, offset = 0)
+            else -> dao.searchMedicineReference(normalized, limit = limit, offset = 0).flatMapLatest { exact ->
                 if (exact.isNotEmpty() || page > 0 || normalized.length < 3) flowOf(exact)
                 else dao.searchMedicineReferenceCandidates(normalized.take(3), limit = 250).map { candidates -> fuzzyMedicineMatches(normalized, candidates) }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Number of drugs in the selected section/subsection (null when no section is selected). */
+    val selectedSectionCount = combine(categoryFilter, subcategoryFilter) { category, subcategory -> category to subcategory }
+        .flatMapLatest { (category, subcategory) ->
+            when {
+                subcategory != null -> dao.countBySubcategory(subcategory).map<Int, Int?> { it }
+                category != null -> dao.countByCategory(category).map<Int, Int?> { it }
+                else -> flowOf(null)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // ---- Offline photo download ----
+    private val mutableImagePrefetch = MutableStateFlow(ImagePrefetchState())
+    val imagePrefetch = mutableImagePrefetch.asStateFlow()
+    private var imagePrefetchJob: kotlinx.coroutines.Job? = null
+
+    fun startImagePrefetch(context: android.content.Context, wholeCatalogue: Boolean) {
+        if (imagePrefetchJob?.isActive == true) return
+        val appContext = context.applicationContext
+        imagePrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            MedicineImagePrefetcher.run(appContext, dao, wholeCatalogue) { mutableImagePrefetch.value = it }
+        }
+    }
+
+    fun stopImagePrefetch() {
+        imagePrefetchJob?.cancel()
+        mutableImagePrefetch.value = mutableImagePrefetch.value.copy(running = false)
+    }
+
+    fun refreshStoredImageCount(context: android.content.Context) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { MedicineImageStore.storedCount(appContext) }
+            if (!mutableImagePrefetch.value.running) {
+                mutableImagePrefetch.value = mutableImagePrefetch.value.copy(storedOnDevice = count)
+            }
+        }
+    }
+
     val referenceMedicineCount = dao.observeReferenceCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val referencePageIndex = referencePage.asStateFlow()

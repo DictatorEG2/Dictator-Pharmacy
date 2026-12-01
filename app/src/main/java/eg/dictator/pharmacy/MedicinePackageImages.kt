@@ -17,11 +17,10 @@ internal object MedicinePackageImages {
         val accepts: (String) -> Boolean = { true },
         val externalUrl: String? = null
     ) {
-        val url: String get() = externalUrl?.let { source ->
-            if (source.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/")) {
-                "file:///android_asset/pharmacy_site_images/${source.substringAfterLast('/').substringBefore('?')}"
-            } else source
-        } ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
+        // Pharmacy CDN images stay as HTTPS URLs. MedicineImageWithSeal downloads
+        // them on demand and MedicineImageStore keeps a private on-device cached copy.
+        val url: String get() = externalUrl
+            ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
     }
 
     private val matches = listOf(
@@ -152,10 +151,13 @@ internal object MedicinePackageImages {
 
     fun forReference(context: Context, reference: MedicineReference): String? =
         datasetImage(context, reference.commercialNameEn)
+            ?: bulkImage(context, reference.id, reference.commercialNameEn)
             ?: find(listOf(reference.commercialNameEn, reference.commercialNameAr))
 
     fun forName(context: Context, name: String): String? =
-        datasetImage(context, name) ?: find(listOf(name) + name.split('/'))
+        datasetImage(context, name)
+            ?: bulkImage(context, null, name)
+            ?: find(listOf(name) + name.split('/'))
 
     // Compatibility overloads retain the previously curated remote-photo resolver.
     fun forReference(reference: MedicineReference): String? =
@@ -167,7 +169,55 @@ internal object MedicinePackageImages {
         image?.startsWith("file:///android_asset/medicine_images/") == true
 
     fun isPharmacySiteImage(image: String?): Boolean =
-        image?.startsWith("file:///android_asset/pharmacy_site_images/") == true
+        image?.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/") == true
+
+    fun isBulkImage(image: String?): Boolean =
+        image?.startsWith("file:///android_asset/$BULK_DIR/") == true
+
+    /**
+     * Photos collected in bulk by tools/bulk_fetch_medicine_images.py (run by the
+     * "Collect medicine package photos" workflow). The tab-separated map is keyed by
+     * catalogue record id and by normalised English name. Missing/empty map is fine.
+     */
+    private const val BULK_DIR = "medicine_images_bulk"
+    private const val BULK_MAP = "medicine-bulk-image-map.tsv"
+
+    private class BulkIndex(val byId: Map<Int, String>, val byName: Map<String, String>)
+
+    @Volatile
+    private var bulkIndex: BulkIndex? = null
+
+    private fun bulkIndex(context: Context): BulkIndex {
+        bulkIndex?.let { return it }
+        synchronized(this) {
+            bulkIndex?.let { return it }
+            val byId = HashMap<Int, String>()
+            val byName = HashMap<String, String>()
+            try {
+                context.applicationContext.assets.open(BULK_MAP).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.drop(1).forEach { line ->
+                        val cells = line.split('\t')
+                        if (cells.size >= 3 && cells[2].isNotBlank()) {
+                            val file = cells[2].trim()
+                            cells[0].trim().toIntOrNull()?.let { byId[it] = file }
+                            val key = catalogueKey(cells[1])
+                            if (key.isNotBlank()) byName.putIfAbsent(key, file)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // No bulk map bundled in this build.
+            }
+            return BulkIndex(byId, byName).also { bulkIndex = it }
+        }
+    }
+
+    private fun bulkImage(context: Context, id: Int?, name: String): String? {
+        val index = bulkIndex(context)
+        if (index.byId.isEmpty() && index.byName.isEmpty()) return null
+        val file = id?.let { index.byId[it] } ?: index.byName[catalogueKey(name)] ?: return null
+        return "file:///android_asset/$BULK_DIR/$file"
+    }
 
     private fun datasetImage(context: Context, value: String): String? {
         val key = catalogueKey(value)
