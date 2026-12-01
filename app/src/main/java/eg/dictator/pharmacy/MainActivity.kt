@@ -608,7 +608,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                                 packageImage = packageImage,
                                 grid = false,
                                 modifier = Modifier.fillMaxWidth(),
-                                canAdd = session.role == "manager",
+                                canAdd = true,
                                 onOpen = { selectedDetailReference = reference },
                                 onAdd = { selectedReference = reference; showAdd = true }
                             )
