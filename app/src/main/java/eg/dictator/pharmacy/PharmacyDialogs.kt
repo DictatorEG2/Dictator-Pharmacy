@@ -111,7 +111,7 @@ internal fun AddMedicineDialog(
                 MedicinePackageImages.sourceLabel(imageUri)?.let { source ->
                     Text(source, color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
-                Text("الصورة المختارة تُحفظ على هذا الجهاز فقط حاليًا.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Text("تُضغط الصورة وتُرفع إلى الصيدلية لتظهر على أجهزة المدير والموظفين.", color = Muted, style = MaterialTheme.typography.labelSmall)
                 error?.let { Text(it, color = Color(0xFFFF8888)) }
             }
         },
