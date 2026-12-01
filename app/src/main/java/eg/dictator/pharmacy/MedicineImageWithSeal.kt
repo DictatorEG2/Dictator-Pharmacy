@@ -28,9 +28,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Shows only a real package photo supplied by Al-Abdellatif Altarshouby.
- * The photo is fetched on demand and cached on this device after it is first viewed.
- * No bulk catalogue download, Commons search, generated pack, or pharmacy watermark.
+ * Shows verified pharmacy package photos plus globally shared community contributions.
+ * Community images are cached locally after first download and carry the Dictator Pharmacy watermark.
+ * No bulk catalogue download, Commons search, or generated package illustrations are used.
  */
 @Composable
 internal fun MedicineImageWithSeal(
