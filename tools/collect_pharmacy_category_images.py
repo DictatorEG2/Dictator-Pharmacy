@@ -20,7 +20,7 @@ def valid_page(url):
         p.path.startswith("/en/category/medications") or p.path.startswith("/en/product/medications"))
 
 def clean(s, n=240):
-    return re.sub(r"\\s+", " ", str(s or "")).strip()[:n]
+    return re.sub(r"\s+", " ", str(s or "")).strip()[:n]
 
 async def main():
     if not valid_page(START):
@@ -40,7 +40,7 @@ async def main():
                 try: await page.wait_for_load_state("networkidle", timeout=10000)
                 except Exception: pass
                 data = await page.evaluate("""() => {
-                  const tidy = x => (x || '').replace(/\\s+/g, ' ').trim();
+                  const tidy = x => (x || '').replace(/\s+/g, ' ').trim();
                   const links = [...document.querySelectorAll('a[href]')].map(a => a.href);
                   const products = [...document.images].map(img => {
                     const card = img.closest('article,li,[class*=product],[class*=Product],[class*=card],a');
@@ -57,7 +57,7 @@ async def main():
                     src = item["src"]; host = urlparse(src).hostname
                     if host not in HOSTS or src in image_urls: continue
                     name = clean(item["alt"] or item["text"] or Path(urlparse(src).path).stem)
-                    if len(re.sub(r"[^A-Za-z0-9\\u0600-\\u06ff]", "", name)) < 4: continue
+                    if len(re.sub(r"[^A-Za-z0-9\u0600-\u06ff]", "", name)) < 4: continue
                     image_urls.add(src); digest = hashlib.sha1(src.encode()).hexdigest()[:12]
                     filename = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-._")[:70] or "product"
                     target = IMAGES / f"{filename}-{digest}.jpg"
@@ -85,8 +85,8 @@ async def main():
     summary={"source":BASE,"start_url":START,"pages_visited":len(seen),"unique_image_urls":len(image_urls),
       "image_rows":len(rows),"images_downloaded":sum(bool(r["file"]) for r in rows),"page_errors":len(errors),
       "max_pages":LIMIT,"approval":"No image match is automatically approved."}
-    (OUT/"website_collection_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
-    (OUT/"website_page_errors.json").write_text(json.dumps(errors,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    (OUT/"website_collection_summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    (OUT/"website_page_errors.json").write_text(json.dumps(errors,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False),flush=True)
     if not rows: raise SystemExit("No candidate product images captured; inspect the site markup and page errors.")
 
