@@ -877,7 +877,7 @@ private fun ReferenceMedicineProductCard(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
                         searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
-                            .filter { it.isNotBlank() }.joinToString(" | ")
+                            .filter { it.isNotBlank() }.joinToString(" | "),
                         refreshKey = photoRefreshKey
                     )
                 }
@@ -924,7 +924,7 @@ private fun ReferenceMedicineProductCard(
                     modifier = Modifier.size(88.dp),
                     contentScale = ContentScale.Fit,
                     searchName = listOf(reference.commercialNameEn, reference.commercialNameAr)
-                        .filter { it.isNotBlank() }.joinToString(" | ")
+                        .filter { it.isNotBlank() }.joinToString(" | "),
                     refreshKey = photoRefreshKey
                 )
                 Spacer(Modifier.width(10.dp))
