@@ -287,7 +287,6 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     val referenceMedicineCount by vm.referenceMedicineCount.collectAsState()
     val referencePageIndex by vm.referencePageIndex.collectAsState()
     val selectedSectionCount by vm.selectedSectionCount.collectAsState()
-    val imagePrefetch by vm.imagePrefetch.collectAsState()
     val lowStock by vm.lowStock.collectAsState()
     val outOfStock by vm.outOfStock.collectAsState()
     val stockMovements by vm.stockMovements.collectAsState()
@@ -301,7 +300,6 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     var stockFilterTab by remember { mutableIntStateOf(0) }
     var activeNav by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    LaunchedEffect(activeNav) { if (activeNav == 1) vm.refreshStoredImageCount(context) }
     val updateScope = rememberCoroutineScope()
     var availableRelease by remember { mutableStateOf<AppRelease?>(null) }
     var downloadedUpdate by remember { mutableStateOf<java.io.File?>(null) }
@@ -515,179 +513,6 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
                             label = { Text("قائمة") }
                         )
                     }
-                    OfflinePhotosCard(
-                        state = imagePrefetch,
-                        onStartStock = { vm.startImagePrefetch(context, wholeCatalogue = false) },
-                        onStartAll = { vm.startImagePrefetch(context, wholeCatalogue = true) },
-                        onStop = { vm.stopImagePrefetch() }
-                    )
-                    
-                    if (referenceMedicineCount == 0) {
-                        Text("يتم تحميل دليل الأدوية أول مرة. تأكد من اتصال الإنترنت إذا لم تظهر القائمة.", color = Muted)
-                    } else if (referenceMedicines.isEmpty()) {
-                        val emptyMessage = when {
-                            selectedWebsiteSubcategory != null -> "لا توجد أدوية مصنفة في هذا القسم الفرعي في بيانات الدليل الحالية."
-                            selectedCatalogueCategory != null -> "لا توجد أدوية في هذا القسم."
-                            search.isBlank() -> "جارٍ تحميل الأدوية..."
-                            else -> "لا توجد أدوية بهذا الاسم. جرّب كتابة الاسم التجاري بالعربية أو الإنجليزية."
-                        }
-                        Text(emptyMessage, color = Muted)
-                    }
-                    val productCards = referenceMedicines.map { reference ->
-                        val names = listOf(
-                            normalizeMedicineQuery(reference.commercialNameAr),
-                            normalizeMedicineQuery(reference.commercialNameEn),
-                            normalizeMedicineQuery(reference.commercialNameAr + " " + reference.commercialNameEn),
-                            normalizeMedicineQuery(reference.commercialNameAr + " / " + reference.commercialNameEn)
-                        ).filter { it.isNotBlank() }.distinct()
-                        val existingMedicine = names.firstNotNullOfOrNull { stockByNormalizedName[it] }
-                        val savedImage = existingMedicine?.imageUri?.takeIf { it.isNotBlank() }
-                        val isUserLocalImage = savedImage?.startsWith("content://") == true ||
-                            savedImage?.startsWith("file://") == true
-                        val packageImage = if (isUserLocalImage) savedImage
-                            else MedicinePackageImages.forReference(context, reference) ?: savedImage
-                        Triple(reference, existingMedicine, packageImage)
-                    }
-                    if (catalogueLayout == 0) {
-                        productCards.chunked(2).forEach { rowCards ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                rowCards.forEach { (reference, existingMedicine, packageImage) ->
-                                    ReferenceMedicineProductCard(
-                                        reference = reference,
-                                        existingMedicine = existingMedicine,
-                                        packageImage = packageImage,
-                                        grid = true,
-                                        modifier = Modifier.weight(1f),
-                                        canAdd = session.role == "manager",
-                                        onOpen = { selectedDetailReference = reference },
-                                        onAdd = { selectedReference = reference; showAdd = true }
-                                    )
-                                }
-                                if (rowCards.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    } else {
-                        productCards.forEach { (reference, existingMedicine, packageImage) ->
-                            ReferenceMedicineProductCard(
-                                reference = reference,
-                                existingMedicine = existingMedicine,
-                                packageImage = packageImage,
-                                grid = false,
-                                modifier = Modifier.fillMaxWidth(),
-                                canAdd = session.role == "manager",
-                                onOpen = { selectedDetailReference = reference },
-                                onAdd = { selectedReference = reference; showAdd = true }
-                            )
-                        }
-                    }
-                    if (referenceMedicines.size == 20 * (referencePageIndex + 1)) {
-                        OutlinedButton(onClick = { vm.loadMoreReferenceMedicines() }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (search.isBlank()) "عرض 20 دواء آخر" else "عرض 20 نتيجة أخرى")
-                        }
-                    }
-                    Text("تظهر صور العبوات المتاحة، وقد لا تتوفر صورة موثقة لكل صنف.", color = Muted, style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mahmoudfalous/eg-drugs"))) }) {
-                        Text("مصدر دليل الأدوية: Egyptian Drug Database • CC BY 4.0")
-                    }
-                }
-                2 -> { Text("المبيعات", color = Crimson, fontWeight = FontWeight.Bold); Button(onClick = { showSale = true }, modifier = Modifier.fillMaxWidth()) { Text("عملية بيع جديدة") }; if (session.role == "manager") OutlinedButton(onClick = { showReports = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والتقارير") } }
-                3 -> {
-                    // Inventory view includes low-stock filters and the local movement ledger.
-                    Text("المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("الكل", "نواقص", "نفد").forEachIndexed { index, label ->
-                            FilterChip(selected = stockFilterTab == index, onClick = { stockFilterTab = index }, label = { Text(label) })
-                        }
-                    }
-                    val stockRows = when (stockFilterTab) { 1 -> lowStock; 2 -> outOfStock; else -> allMedicines }
-                    if (stockRows.isEmpty()) Text("لا توجد أصناف في هذا القسم.", color = Muted)
-                    else MedicineStockList(stockRows, session.role == "manager") { selected = it }
-                    Divider(color = Muted.copy(alpha = 0.25f))
-                    Text("سجل حركات المخزون", color = Color(0xFF172B36), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("سجل محلي يعرض 20 حركة في كل مرة.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    if (stockMovements.isEmpty()) {
-                        Text("لا توجد حركات مسجلة حتى الآن.", color = Muted)
-                    } else {
-                        stockMovements.forEach { entry ->
-                            val movement = entry.movement
-                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(entry.medicineName, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
-                                        Text(movement.reason, color = Muted, style = MaterialTheme.typography.bodySmall)
-                                        Text(java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(movement.createdAt)), color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Text(if (movement.delta > 0) "+${movement.delta}" else movement.delta.toString(), color = if (movement.delta > 0) Blue else Crimson, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    if (hasMoreStockMovements) {
-                        OutlinedButton(
-                            onClick = { vm.loadMoreStockMovements() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("عرض 20 حركة أخرى") }
-                    }
-                }
-                else -> {
-                    Text("المزيد", color = Crimson, fontWeight = FontWeight.Bold)
-                    OutlinedButton(onClick = { showDebts = true }, modifier = Modifier.fillMaxWidth()) { Text("مديونيات العملاء") }
-                    if (session.role == "manager") {
-                        OutlinedButton(onClick = { showReports = true }, modifier = Modifier.fillMaxWidth()) { Text("التقارير والفواتير") }
-                        OutlinedButton(onClick = { showManager = true }, modifier = Modifier.fillMaxWidth()) { Text("إدارة الأجهزة ولوحة المدير") }
-                    }
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("تحديث التطبيق", color = Color(0xFF172B36), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("نزّل آخر إصدار وثبّته مباشرة دون حذف التطبيق أو بيانات الصيدلية.", color = Muted)
-                            Text(updateMessage, color = Blue, style = MaterialTheme.typography.bodySmall)
-                            Button(enabled = !updateBusy, modifier = Modifier.fillMaxWidth(), onClick = {
-                                updateBusy = true
-                                updateMessage = "جارٍ التحقق من GitHub Releases..."
-                                updateScope.launch {
-                                    try {
-                                        val found = withContext(Dispatchers.IO) { AppUpdater.checkForUpdate() }
-                                        availableRelease = found
-                                        downloadedUpdate = null
-                                        updateMessage = if (found == null) "أنت تستخدم أحدث إصدار متاح." else "يتوفر الإصدار " + found.tag + " — الحجم التقريبي " + if (found.apkSize > 0) "%.1f MB".format(found.apkSize / 1048576.0) else "غير معروف"
-                                    } catch (error: Exception) { updateMessage = error.message ?: "تعذر التحقق من التحديث." }
-                                    finally { updateBusy = false }
-                                }
-                            }) { Text(if (updateBusy) "جارٍ التحقق..." else "التحقق من وجود تحديث") }
-                            availableRelease?.let { release ->
-                                Button(enabled = !updateBusy, modifier = Modifier.fillMaxWidth(), onClick = {
-                                    updateBusy = true
-                                    updateMessage = "جارٍ تنزيل الإصدار " + release.tag + "..."
-                                    updateScope.launch {
-                                        try {
-                                            val file = withContext(Dispatchers.IO) { AppUpdater.downloadRelease(context, release) }
-                                            downloadedUpdate = file
-                                            val opened = AppUpdater.installOrRequestPermission(context, file)
-                                            updateMessage = if (opened) "تم فتح مثبت Android. أكّد التثبيت لإكمال التحديث." else "اسمح بالتثبيت من هذا المصدر، ثم ارجع واضغط تثبيت التحديث."
-                                        } catch (error: Exception) { updateMessage = error.message ?: "تعذر تنزيل التحديث." }
-                                        finally { updateBusy = false }
-                                    }
-                                }) { Text(if (updateBusy) "جارٍ التنزيل..." else "تنزيل وتثبيت " + release.tag) }
-                            }
-                            downloadedUpdate?.let { file ->
-                                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                                    try {
-                                        val opened = AppUpdater.installOrRequestPermission(context, file)
-                                        updateMessage = if (opened) "أكّد التثبيت في شاشة Android." else "فعّل إذن التثبيت ثم ارجع واضغط هذا الزر مرة أخرى."
-                                    } catch (error: Exception) { updateMessage = error.message ?: "تعذر فتح مثبت Android." }
-                                }) { Text("تثبيت التحديث الذي تم تنزيله") }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if (showManager && session.role == "manager") ManagerDashboardDialog(
         session = session,
         revenue = reportRevenue, salesCount = reportCount, lowStockCount = lowStock.size,
@@ -773,50 +598,6 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
     }
 }
 
-
-/** Lets the manager save medicine photos on the phone ahead of time so they show without internet. */
-@Composable
-private fun OfflinePhotosCard(
-    state: ImagePrefetchState,
-    onStartStock: () -> Unit,
-    onStartAll: () -> Unit,
-    onStop: () -> Unit
-) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("صور الأدوية بدون إنترنت", color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
-            Text(
-                "الصور المحفوظة على هذا الجهاز: ${state.storedOnDevice}. أي صورة تظهر مرة واحدة تُحفظ تلقائيًا وتبقى متاحة بدون إنترنت. يمكنك أيضًا تنزيلها مقدّمًا:",
-                color = Muted,
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (state.running) {
-                val fraction = if (state.total > 0) state.processed.toFloat() / state.total else 0f
-                LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text(
-                    "تمت معالجة ${state.processed} من ${state.total} • حُفظ جديد: ${state.saved} • موجود مسبقًا: ${state.alreadyOffline} • بلا صورة: ${state.noPhoto}",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("إيقاف التنزيل") }
-            } else {
-                state.message?.let { Text(it, color = Blue, style = MaterialTheme.typography.labelMedium) }
-                if (state.processed > 0) {
-                    Text(
-                        "آخر تشغيل: حُفظ جديد ${state.saved} • موجود مسبقًا ${state.alreadyOffline} • بلا صورة متاحة ${state.noPhoto} • تعذر بسبب الشبكة ${state.failed}",
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onStartStock, modifier = Modifier.weight(1f)) { Text("صور أدوية مخزوني") }
-                    OutlinedButton(onClick = onStartAll, modifier = Modifier.weight(1f)) { Text("صور الدليل كله") }
-                }
-                Text("الدواء الذي لا توجد له صورة حقيقية متاحة يظهر برسمة توضيحية مكتوب عليها «صورة توضيحية». يفضّل التنزيل على شبكة Wi-Fi.", color = Muted, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
 
 /** Product-style catalogue card inspired by the pharmacy website's grid/list catalogue. */
 @Composable
