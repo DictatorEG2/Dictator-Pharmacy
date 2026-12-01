@@ -32,11 +32,11 @@ internal object MedicineImageStore {
     private const val DIR = "medicine_photos"
     private const val MISS_FILE = "medicine_photo_misses.txt"
     private const val MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024
-    private const val MAX_SIDE = 640
+    private const val MAX_SIDE = 512
     private const val MISS_TTL_MS = 3L * 24L * 60L * 60L * 1000L
     private const val USER_AGENT = "DictatorPharmacy/0.4.2 (offline medicine photo cache)"
 
-    private val downloadGate = Semaphore(3)
+    private val downloadGate = Semaphore(6)
     private val missLock = Any()
     @Volatile private var misses: ConcurrentHashMap<String, Long>? = null
     private var unsavedMisses = 0
@@ -76,8 +76,8 @@ internal object MedicineImageStore {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 10000
+                connectTimeout = 3500
+                readTimeout = 7000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Accept", "image/*")
@@ -88,7 +88,7 @@ internal object MedicineImageStore {
             val bitmap = decodeScaled(bytes) ?: return null
             val target = File(dir(context), "$id.jpg")
             val temp = File(dir(context), "$id.tmp")
-            temp.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+            temp.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out) }
             bitmap.recycle()
             if (!temp.renameTo(target)) {
                 temp.delete()
