@@ -194,3 +194,12 @@ Last updated: 2026-11-29
 - Existing user-selected local photos remain preferred. Exact bundled package photos remain preferred over generic online candidates.
 - Android version bumped to 0.4.0 (versionCode 13). CI APK verification now counts only actual files under the bundled pharmacy-site image directory, avoiding a directory-entry false count.
 - Physical-device testing is still required to confirm network lookup and image rendering on-device. Do not claim every catalogue item has a verified package photo.
+
+
+## 2026-12-01 — pharmacy website photo collection pipeline (prepared for review)
+
+- Added a bounded Playwright collector for medication category/product pages on alabdellatif-tarshouby.com. It records candidate names, source URLs, download outcomes, and images in a temporary workflow artifact.
+- Added a catalogue matching report that ranks candidate images against the Egyptian medicine catalogue and flags strength, dosage-form, and pack-size mismatches.
+- Updated the manual Actions workflow and operator guide. The workflow does not modify Android assets, approve image matches, or publish an APK.
+- Every image remains an unverified candidate until the exact commercial package is manually checked and reuse permission is confirmed. Pharmacy-site/CDN photos must not be redistributed in the app without permission from the rights holder.
+- Python syntax and compilation were checked locally before upload. The GitHub Actions workflow and real website crawl still require execution and review.
