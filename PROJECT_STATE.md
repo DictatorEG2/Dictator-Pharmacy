@@ -264,3 +264,16 @@ Last updated: 2026-11-29
 - Reduced image-download timeouts and bumped the name-cache namespace so old negative lookup entries do not block the improved matcher.
 - No third-party or generated images were introduced. A medicine absent from the Tarshouby catalogue, or whose exact strength/pack is not listed there, still needs another explicitly approved real-package source or a verified mapping; do not show a different medicine's pack merely to fill the space.
 - Changes are on branch `fix/medicine-photo-coverage-speed`; Android build and signed-release validation must pass before merge or publication. Device testing remains necessary to measure actual speed and photo coverage on the user's network.
+
+
+## 2026-12-01 — employee auto-activation and photo loading performance
+
+- Fixed the missing Compose `size` import for the photo loading indicator; the previous PR workflow run had caught this compile error.
+- Increased bounded image downloads from 3 to 6 and reduced package thumbnails from 640 px to 512 px with JPEG quality 82 to reduce transfer, decode and storage time. Connection/read waits were shortened.
+- Employee enrollment now creates a device-specific random credential at the same time the invitation is redeemed. Only its hash is stored by the Worker; the credential is not accepted by normal API auth while the device is pending.
+- Added a narrowly scoped `GET /v1/enrollment/status` endpoint that reveals only the status of the device associated with that credential. After manager approval, the same credential becomes active and the employee app polls until it can sign in and save the session automatically.
+- Manager approval no longer rotates the device credential or returns a second code. Revocation still clears the token hash and blocks access.
+- No database migration is needed because `devices.token_hash` already exists and is nullable for pending legacy devices. The updated Worker must be deployed after merge; do not deploy or migrate production before release approval.
+- Existing pending requests created by older app versions have no pre-issued device credential and should be resubmitted using a fresh invitation on the updated app.
+- Secondary-photo-source research: the Egyptian Drug Authority's public EDDB documents product registration, strength and package metadata, but the public search requires CAPTCHA and does not document a general package-photo feed. PharAPI's public Egyptian product guide provides product/package/barcode information but no documented package-image field. Do not scrape undocumented private APIs or use foreign/wrong-pack images. A second image source remains open until a stable, permitted source with verifiable Egyptian pack photos is confirmed.
+- Branch: `fix/medicine-photo-coverage-speed`; PR #19. Validation and signed APK build are pending.
