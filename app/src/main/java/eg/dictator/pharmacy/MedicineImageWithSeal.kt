@@ -38,18 +38,21 @@ internal fun MedicineImageWithSeal(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    searchName: String? = null
+    searchName: String? = null,
+    refreshKey: Int = 0,
+    onResolved: ((Boolean) -> Unit)? = null
 ) {
     val appContext = LocalContext.current.applicationContext
-    var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
-    var isResolving by remember(model, searchName) { mutableStateOf(true) }
-    LaunchedEffect(model, searchName) {
+    var resolvedModel by remember(model, searchName, refreshKey) { mutableStateOf<Any?>(null) }
+    var isResolving by remember(model, searchName, refreshKey) { mutableStateOf(true) }
+    LaunchedEffect(model, searchName, refreshKey) {
         isResolving = true
         resolvedModel = null
         val resolved = resolveStoredModel(appContext, model)
             ?: if (!searchName.isNullOrBlank()) findTarshoubyPackagePhoto(appContext, searchName) else null
         resolvedModel = resolved
         isResolving = false
+        onResolved?.invoke(resolved != null)
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (resolvedModel != null) {
