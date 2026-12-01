@@ -49,8 +49,8 @@ internal fun MedicineStockList(medicines: List<Medicine>, canAdjust: Boolean, on
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(medicine.name, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                         Text("القسم: " + medicine.category, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
-                            Text("مصدر الصورة: موقع صيدلية العبد اللطيف الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        MedicinePackageImages.sourceLabel(packageImage)?.let { source ->
+                            Text(source, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         Text("السعر: %.2f ج.م • المتاح: %d".format(medicine.sellingPrice, medicine.quantity), color = Blue, style = MaterialTheme.typography.bodySmall)
                     }
