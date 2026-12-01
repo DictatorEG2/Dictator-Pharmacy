@@ -188,11 +188,47 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
                         error = null
                         scope.launch {
                             try {
-                                val result = withContext(Dispatchers.IO) {
+                                val enrollment = withContext(Dispatchers.IO) {
                                     PharmacyApi.requestEnrollment(inviteCode, deviceName)
                                 }
-                                error = "تم إرسال طلب الانضمام. اطلب من المدير الموافقة على هذا الجهاز، ثم أدخل رمز الدخول الذي سيظهر لديه."
+                                val pendingToken = enrollment.optString("token")
+                                if (!pendingToken.matches(Regex("^[a-f0-9]{64}$"))) {
+                                    throw IllegalStateException("لم يصل رمز تأمين الجهاز من الخادم")
+                                }
                                 inviteCode = ""
+                                error = "تم إرسال الطلب. انتظر موافقة المدير، وسيتم فتح التطبيق تلقائيًا."
+                                while (true) {
+                                    kotlinx.coroutines.delay(2500)
+                                    val status = try {
+                                        withContext(Dispatchers.IO) {
+                                            PharmacyApi.enrollmentStatus(pendingToken)
+                                        }
+                                    } catch (_: Exception) {
+                                        // Temporary network loss must not force the employee to repeat the invite.
+                                        kotlinx.coroutines.delay(3000)
+                                        continue
+                                    }
+                                    when (status) {
+                                        "active" -> {
+                                            val signedIn = withContext(Dispatchers.IO) {
+                                                PharmacyApi.signInWithDeviceToken(pendingToken)
+                                            }
+                                            val saved = SecureSessionStore.Session(
+                                                token = signedIn.token,
+                                                pharmacyId = signedIn.pharmacyId,
+                                                pharmacyName = signedIn.pharmacyName,
+                                                deviceId = signedIn.deviceId,
+                                                role = signedIn.role
+                                            )
+                                            SecureSessionStore.save(context, saved)
+                                            onRegistered(saved)
+                                            break
+                                        }
+                                        "pending" -> Unit
+                                        "revoked" -> throw IllegalStateException("تم رفض أو إيقاف طلب هذا الجهاز من المدير")
+                                        else -> throw IllegalStateException("حالة طلب الانضمام غير معروفة")
+                                    }
+                                }
                             } catch (e: Exception) {
                                 error = e.message ?: "تعذر إرسال طلب الانضمام"
                             } finally { loading = false }
@@ -204,7 +240,7 @@ private fun PharmacyOnboardingScreen(onRegistered: (SecureSessionStore.Session) 
                     if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF172B36), strokeWidth = 2.dp)
                     else Text("إرسال طلب الانضمام")
                 }
-                Text("بعد موافقة المدير، سيعطيك رمز دخول خاص بهذا الجهاز.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("أدخل كود الدعوة مرة واحدة فقط. بعد موافقة المدير، سيدخل الجهاز تلقائيًا دون رمز إضافي.", color = Muted, style = MaterialTheme.typography.bodySmall)
             } else {
                 OutlinedTextField(
                     value = pharmacyName, onValueChange = { pharmacyName = it.take(100); error = null },
@@ -854,8 +890,8 @@ private fun ReferenceMedicineProductCard(
                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     Text(reference.priceEgp?.let { "السعر المرجعي: %.2f ج.م".format(it) } ?: "السعر المرجعي غير متاح", color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                     Text(if (existingMedicine != null) "في مخزونك: ${existingMedicine.quantity}" else "غير مضاف للمخزون", color = if (existingMedicine != null) Blue else Muted, style = MaterialTheme.typography.labelSmall)
-                    if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
-                        Text("صورة من موقع الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    MedicinePackageImages.sourceLabel(packageImage)?.let { source ->
+                        Text(source, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
                 if (existingMedicine == null && canAdd) {

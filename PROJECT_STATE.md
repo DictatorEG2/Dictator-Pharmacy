@@ -253,3 +253,27 @@ Last updated: 2026-11-29
 - Added `tools/test_tarshouby_product_api.py` and made backend validation run a live API smoke test for the exact Panadol Joint package and a real pharmacy CDN image before the APK can pass CI.
 - Version advanced to 0.4.3 / versionCode 16. Do not publish unless the live API smoke test, Android debug build, signed release build, signature validation, and backend tests all pass.
 - Physical-device verification is still required to confirm the pharmacy API and CDN both respond successfully from Android networks and the image renders in catalogue cards/details.
+
+
+## 2026-12-01 — follow-up: medicine photo loading and lookup coverage
+
+- Removed the visible “صورة العبوة غير متاحة على موقع الطرشوبي” message. While a lookup is running the card shows a small progress indicator; after a genuine miss it leaves the photo area quiet rather than displaying an error sentence.
+- Increased bounded concurrent Tarshouby lookups from 3 to 6, shortened API connection/read timeouts, and increased the requested result page size from 24 to 48 to reduce queued waits and improve candidate coverage.
+- Matching still requires the leading commercial brand token and all numeric strength/pack tokens, while tolerating attached units such as 500mg versus 500. The score threshold was relaxed from 0.70 to 0.60 only after those safeguards.
+- The resolver now examines more supported image fields, ranks all matching package-image candidates, and tries up to three CDN images if an earlier file is broken. A found product with failed CDN downloads is not permanently recorded as a missing product.
+- Reduced image-download timeouts and bumped the name-cache namespace so old negative lookup entries do not block the improved matcher.
+- No third-party or generated images were introduced. A medicine absent from the Tarshouby catalogue, or whose exact strength/pack is not listed there, still needs another explicitly approved real-package source or a verified mapping; do not show a different medicine's pack merely to fill the space.
+- Changes are on branch `fix/medicine-photo-coverage-speed`; Android build and signed-release validation must pass before merge or publication. Device testing remains necessary to measure actual speed and photo coverage on the user's network.
+
+
+## 2026-12-01 — employee auto-activation and photo loading performance
+
+- Fixed the missing Compose `size` import for the photo loading indicator; the previous PR workflow run had caught this compile error.
+- Increased bounded image downloads from 3 to 6 and reduced package thumbnails from 640 px to 512 px with JPEG quality 82 to reduce transfer, decode and storage time. Connection/read waits were shortened.
+- Employee enrollment now creates a device-specific random credential at the same time the invitation is redeemed. Only its hash is stored by the Worker; the credential is not accepted by normal API auth while the device is pending.
+- Added a narrowly scoped `GET /v1/enrollment/status` endpoint that reveals only the status of the device associated with that credential. After manager approval, the same credential becomes active and the employee app polls until it can sign in and save the session automatically.
+- Manager approval no longer rotates the device credential or returns a second code. Revocation still clears the token hash and blocks access.
+- No database migration is needed because `devices.token_hash` already exists and is nullable for pending legacy devices. The updated Worker must be deployed after merge; do not deploy or migrate production before release approval.
+- Existing pending requests created by older app versions have no pre-issued device credential and should be resubmitted using a fresh invitation on the updated app.
+- Secondary-photo-source research: added Al-Saeed Pharmacies (Egypt) as a fallback through its public WooCommerce Store API. The resolver accepts only close product-title matches and image URLs hosted on the pharmacy's own domain; it checks strength/pack numbers through the same strict product-name matcher. A live CI smoke test checks that Panadol Joint 24 returns and downloads a real pharmacy-hosted image. The Egyptian Drug Authority's public EDDB and PharAPI were not used as image sources because their public documentation exposes product/package metadata but no general package-photo feed. If the Al-Saeed Store API smoke test fails, remove or revise the fallback rather than silently shipping an unverified source.
+- Branch: `fix/medicine-photo-coverage-speed`; PR #19. Validation and signed APK build are pending.

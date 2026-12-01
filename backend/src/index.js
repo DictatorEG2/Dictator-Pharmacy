@@ -771,15 +771,17 @@ async function handle(request, env) {
     const invite = await env.DB.prepare("SELECT i.code_hash,i.pharmacy_id,i.expires_at,i.used_at FROM invitations i JOIN pharmacies p ON p.id=i.pharmacy_id WHERE i.code_hash=? AND p.status='active'").bind(codeHash).first();
     if (!invite || invite.used_at || invite.expires_at < timestamp || !invite.pharmacy_id) return json({ error: "invite_invalid_or_expired" }, 410);
     const id = crypto.randomUUID();
+    // This credential is scoped to the pending device and cannot authenticate until approval.
+    const deviceToken = randomToken(), deviceTokenHash = await hash(deviceToken);
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE invitations SET used_at=? WHERE code_hash=? AND used_at IS NULL AND expires_at>=? AND pharmacy_id=? AND EXISTS(SELECT 1 FROM pharmacies WHERE id=? AND status='active')")
         .bind(timestamp, codeHash, timestamp, invite.pharmacy_id, invite.pharmacy_id),
-      env.DB.prepare("INSERT INTO devices(id,pharmacy_id,name,role,status,created_at) SELECT ?,?,?,'staff','pending',? WHERE changes()=1")
-        .bind(id, invite.pharmacy_id, name, timestamp)
+      env.DB.prepare("INSERT INTO devices(id,pharmacy_id,name,role,status,token_hash,created_at) SELECT ?,?,?,'staff','pending',?,? WHERE changes()=1")
+        .bind(id, invite.pharmacy_id, name, deviceTokenHash, timestamp)
     ]);
     if (!results?.[1]?.meta?.changes) return json({ error: "invite_invalid_or_expired" }, 410);
     await audit(env, invite.pharmacy_id, null, "device_enrollment_requested", id);
-    return json({ deviceId: id, pharmacyId: invite.pharmacy_id, status: "pending", message: "Awaiting manager approval" }, 202);
+    return json({ deviceId: id, pharmacyId: invite.pharmacy_id, status: "pending", token: deviceToken, message: "Awaiting manager approval" }, 202);
   }
 
   if (path === "/v1/invites" && request.method === "POST") {
@@ -807,18 +809,28 @@ async function handle(request, env) {
     const [, targetId, action] = deviceAction;
     if (targetId === actor.id) return json({ error: "cannot_change_manager_device" }, 400);
     if (action === "approve") {
-      const token = randomToken(), tokenHash = await hash(token), timestamp = now();
-      const result = await env.DB.prepare("UPDATE devices SET status='active',token_hash=?,approved_at=? WHERE id=? AND pharmacy_id=? AND role='staff' AND status='pending'")
-        .bind(tokenHash, timestamp, targetId, actor.pharmacy_id).run();
+      const timestamp = now();
+      const result = await env.DB.prepare("UPDATE devices SET status='active',approved_at=? WHERE id=? AND pharmacy_id=? AND role='staff' AND status='pending' AND token_hash IS NOT NULL")
+        .bind(timestamp, targetId, actor.pharmacy_id).run();
       if (!result.meta?.changes) return json({ error: "pending_device_not_found" }, 404);
       await audit(env, actor.pharmacy_id, actor, "device_approved", targetId);
-      return json({ deviceId: targetId, status: "active", token }, 200);
+      return json({ deviceId: targetId, status: "active" }, 200);
     }
     const result = await env.DB.prepare("UPDATE devices SET status='revoked',token_hash=NULL WHERE id=? AND pharmacy_id=? AND role='staff' AND status!='revoked'")
       .bind(targetId, actor.pharmacy_id).run();
     if (!result.meta?.changes) return json({ error: "device_not_found" }, 404);
     await audit(env, actor.pharmacy_id, actor, "device_revoked", targetId);
     return json({ deviceId: targetId, status: "revoked" });
+  }
+
+  // A pending employee can only read the status of the device bound to this secret.
+  if (path === "/v1/enrollment/status" && request.method === "GET") {
+    const enrollmentToken = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "");
+    if (!enrollmentToken || !/^[a-f0-9]{64}$/i.test(enrollmentToken)) return json({ error: "invalid_enrollment_token" }, 401);
+    const enrollmentHash = await hash(enrollmentToken);
+    const enrollment = await env.DB.prepare("SELECT d.id,d.pharmacy_id,d.status,p.status AS pharmacy_status FROM devices d JOIN pharmacies p ON p.id=d.pharmacy_id WHERE d.token_hash=? AND d.role='staff'").bind(enrollmentHash).first();
+    if (!enrollment || enrollment.pharmacy_status !== "active") return json({ error: "enrollment_not_found" }, 404);
+    return json({ deviceId: enrollment.id, pharmacyId: enrollment.pharmacy_id, status: enrollment.status });
   }
 
   const device = await auth(request, env);
