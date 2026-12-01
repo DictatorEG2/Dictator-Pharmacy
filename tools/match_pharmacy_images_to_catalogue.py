@@ -10,8 +10,8 @@ DEFAULT_CATALOGUE=ROOT/"app/src/main/assets/egyptian-drugs.csv"
 DEFAULT_OUT=Path("pharmacy_assets/catalogue_image_match_review.csv")
 STOP={"the","and","for","with","from","medicine","medication","pharmacy","tablet","tablets","capsule","capsules","syrup","cream","gel","drops","drop","solution","suspension","oral","topical","mg","ml","g","gm"}
 FORM={"tablet","tablets","capsule","capsules","syrup","cream","ointment","gel","drops","drop","spray","solution","suspension","ampoule","vial","sachet","injection","inhaler"}
-STRENGTH=re.compile(r"\\b\\d+(?:\\.\\d+)?\\s*(?:mg|mcg|g|gm|ml|iu|%)\\b",re.I)
-PACK=re.compile(r"\\b\\d+\\s*(?:tablets?|tabs?|capsules?|caps?|sachets?|vials?|ampoules?|pieces?|units?)\\b",re.I)
+STRENGTH=re.compile(r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|gm|ml|iu|%)\b",re.I)
+PACK=re.compile(r"\b\d+\s*(?:tablets?|tabs?|capsules?|caps?|sachets?|vials?|ampoules?|pieces?|units?)\b",re.I)
 def norm(s): return " ".join(re.sub(r"[^a-z0-9%./]+"," ",(s or "").lower().replace("×","x")).split())
 def tokens(s): return [x for x in re.findall(r"[a-z0-9]+",norm(s)) if len(x)>1 and x not in STOP]
 def signature(s):
