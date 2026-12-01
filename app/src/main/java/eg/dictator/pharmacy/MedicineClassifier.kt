@@ -14,7 +14,7 @@ package eg.dictator.pharmacy
  */
 internal object MedicineClassifier {
     /** Bump whenever rules or the taxonomy order change, so stored results are recomputed. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     data class Result(val categoryKeys: String, val subcategoryKeys: String)
 
@@ -27,7 +27,7 @@ internal object MedicineClassifier {
         "cold" to listOf("cold", "cough", "flu", "decongestant", "expectorant", "mucolytic", "antitussive", "البرد", "الكحة", "السعال"),
         "antimicrobial" to listOf("antimicrobial", "antibiotic", "antibacterial", "antifungal", "antiviral", "antiparasitic", "antiprotozoal", "anthelmintic", "antimalarial", "antituberculous", "البكتيريا", "البكتريا"),
         "digestive" to listOf("digestive", "gastro", "gastrointestinal", "antacid", "laxative", "antiemetic", "antidiarrheal", "antispasmodic", "hepatoprotective", "peptic", "الهضم", "المعدة"),
-        "cardiovascular" to listOf("cardio", "cardiac", "cardiovascular", "heart", "hypertension", "antihypertensive", "blood pressure", "anticoagulant", "antiplatelet", "lipid", "statin", "lipids", "vasodilator", "angina", "arrhythmia", "hematinic", "anemia", "القلب", "الضغط"),
+        "cardiovascular" to listOf("cardio", "cardiac", "cardiovascular", "heart", "hypertension", "antihypertensive", "blood pressure", "anticoagulant", "antiplatelet", "lipid", "statin", "lipids", "vasodilator", "angina", "antianginal", "arrhythmia", "antiarrhythmic", "hematinic", "anemia", "القلب", "الضغط"),
         "diabetes" to listOf("diabetes", "diabetic", "antidiabetic", "insulin", "hypoglycemic", "السكري", "الانسولين"),
         "respiratory" to listOf("respiratory", "asthma", "bronchodilator", "copd", "inhaler", "الربو", "التنفس"),
         "dermatology" to listOf("skin", "dermatology", "dermatological", "acne", "psoriasis", "wound", "burn", "الجلد", "الحروق"),
@@ -36,7 +36,7 @@ internal object MedicineClassifier {
         "urinary" to listOf("urinary", "renal", "kidney", "bladder", "prostate", "urological", "incontinence", "الكلي", "المسالك"),
         "hormones" to listOf("hormone", "hormones", "endocrine", "thyroid", "corticosteroid", "الهرمون", "الغدة"),
         "immunity" to listOf("immune", "immunity", "immunology", "immunomodulator", "المناعة"),
-        "neurological" to listOf("neurological", "neurology", "neuro", "nervous system", "epilepsy", "parkinson", "alzheimer", "antidepressant", "antipsychotic", "anxiolytic", "الاعصاب", "الصرع"),
+        "neurological" to listOf("neurological", "neurology", "neuro", "nervous system", "central nervous system", "cns", "brain", "cerebral", "nootropic", "cognitive", "memory", "dementia", "stroke", "cerebrovascular", "epilepsy", "parkinson", "alzheimer", "antidepressant", "antipsychotic", "anxiolytic", "الاعصاب", "الصرع", "المخ", "الدماغ"),
         "bone" to listOf("bone", "joint", "osteoporosis", "osteoarthritis", "arthritis", "rheumatic", "musculoskeletal", "العظام", "المفاصل"),
         "hemorrhoids" to listOf("hemorrhoid", "haemorrhoid", "hemorrhoids", "piles", "varicose", "البواسير", "الدوالي"),
         "sexual" to listOf("sexual", "erectile", "impotence", "ejaculation", "aphrodisiac", "الانتصاب", "القذف"),
@@ -120,20 +120,34 @@ internal object MedicineClassifier {
         return Hits(cats, subs)
     }
 
-    private val classCache = HashMap<String, Hits>()
+    private val textCache = HashMap<String, Hits>()
 
-    /** Therapeutic classes repeat across thousands of drugs, so results per class string are cached. */
-    private fun scanClass(drugClass: String): Hits = synchronized(classCache) {
-        classCache.getOrPut(drugClass) { scan(normalize(drugClass)) }
+    /** Repeated descriptions and use strings are cached across the catalogue import. */
+    private fun scanCached(value: String): Hits = synchronized(textCache) {
+        textCache.getOrPut(value) { scan(normalize(value)) }
     }
 
+    /**
+     * Use both the official therapeutic class and the stated indications.
+     * A broad class such as "antibiotic" must not hide a more specific use such as
+     * an eye or urinary infection; a medicine can therefore belong to more than one
+     * relevant pharmacy section.
+     */
     fun classify(drugClass: String, uses: String): Result {
-        var hits = scanClass(drugClass)
-        if (hits.isEmpty && uses.isNotBlank()) hits = scan(normalize(uses))
-        if (hits.isEmpty) return Result("|$OTHER_CATEGORY_KEY|", "|")
+        val classHits = scanCached(drugClass)
+        val useHits = if (uses.isBlank()) Hits(emptySet(), emptySet()) else scanCached(uses)
+        val categories = LinkedHashSet<String>().apply {
+            addAll(classHits.categories)
+            addAll(useHits.categories)
+        }
+        val subcategories = LinkedHashSet<String>().apply {
+            addAll(classHits.subcategories)
+            addAll(useHits.subcategories)
+        }
+        if (categories.isEmpty()) return Result("|$OTHER_CATEGORY_KEY|", "|")
         return Result(
-            "|" + hits.categories.joinToString("|") + "|",
-            if (hits.subcategories.isEmpty()) "|" else "|" + hits.subcategories.joinToString("|") + "|"
+            "|" + categories.joinToString("|") + "|",
+            if (subcategories.isEmpty()) "|" else "|" + subcategories.joinToString("|") + "|"
         )
     }
 }
