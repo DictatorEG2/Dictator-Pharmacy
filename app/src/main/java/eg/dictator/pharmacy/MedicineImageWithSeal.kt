@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import eg.dictator.pharmacy.network.CommunityMedicineImageApi
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -89,8 +90,23 @@ internal suspend fun findTarshoubyPackagePhoto(
 ): File? {
     val app = context.applicationContext
     val cacheId = MedicineImageStore.nameId(rawName)
-    if (forceRefresh) MedicineImageStore.delete(app, cacheId)
-    else MedicineImageStore.cached(app, cacheId)?.let { return it }
+    val communityCacheId = "community_$cacheId"
+    if (forceRefresh) {
+        MedicineImageStore.delete(app, cacheId)
+        MedicineImageStore.delete(app, communityCacheId)
+    }
+    // Community-contributed photos take priority over website lookups and are shared globally.
+    try {
+        val sharedUrl = withContext(Dispatchers.IO) {
+            CommunityMedicineImageApi.findImageUrl(rawName)
+        }
+        if (!sharedUrl.isNullOrBlank()) {
+            MedicineImageStore.obtain(app, communityCacheId, sharedUrl)?.let { return it }
+        }
+    } catch (_: Exception) {
+        // Keep normal pharmacy-site photo lookup available if the community service is offline.
+    }
+    if (!forceRefresh) MedicineImageStore.cached(app, cacheId)?.let { return it }
     if (!forceRefresh && MedicineImageStore.recentlyMissed(app, cacheId)) return null
 
     val variants = rawName.split("|")
