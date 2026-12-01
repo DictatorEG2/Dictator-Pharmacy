@@ -729,6 +729,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         medicines = allMedicines, debts = activeDebts, paidDebts = paidDebts,
         onSortChanged = vm::setDebtSort,
         onCreate = { name, lines, paid, done -> vm.createDebt(name, lines, paid, done) },
+        onAppend = { id, lines, done -> vm.appendDebtItems(id, lines, done) },
         onPay = { id, amount, done -> vm.payDebt(id, amount, done) },
         onSettle = { id, done -> vm.settleDebt(id, done) },
         onDismiss = { showDebts = false }
