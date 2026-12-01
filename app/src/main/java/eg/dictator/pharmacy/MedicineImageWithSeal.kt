@@ -3,7 +3,7 @@ package eg.dictator.pharmacy
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,11 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -41,13 +40,14 @@ internal fun MedicineImageWithSeal(
 ) {
     val appContext = LocalContext.current.applicationContext
     var resolvedModel by remember(model, searchName) { mutableStateOf<Any?>(null) }
+    var isResolving by remember(model, searchName) { mutableStateOf(true) }
     LaunchedEffect(model, searchName) {
+        isResolving = true
         resolvedModel = null
-        var resolved = resolveStoredModel(appContext, model)
-        if (resolved == null && !searchName.isNullOrBlank()) {
-            resolved = findTarshoubyPackagePhoto(appContext, searchName)
-        }
+        val resolved = resolveStoredModel(appContext, model)
+            ?: if (!searchName.isNullOrBlank()) findTarshoubyPackagePhoto(appContext, searchName) else null
         resolvedModel = resolved
+        isResolving = false
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (resolvedModel != null) {
@@ -57,12 +57,8 @@ internal fun MedicineImageWithSeal(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale
             )
-        } else {
-            Text(
-                text = "صورة العبوة غير متاحة على موقع الطرشوبي",
-                color = Color(0xFF89939A),
-                fontSize = 10.sp
-            )
+        } else if (isResolving) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -81,7 +77,7 @@ private suspend fun resolveStoredModel(context: Context, model: Any?): Any? {
     }
 }
 
-private val tarshoubyLookupGate = Semaphore(3)
+private val tarshoubyLookupGate = Semaphore(6)
 
 internal suspend fun findTarshoubyPackagePhoto(
     context: Context,
@@ -104,10 +100,14 @@ internal suspend fun findTarshoubyPackagePhoto(
         tarshoubyLookupGate.acquire()
         try {
             for (query in variants) {
-                val imageUrl = queryTarshoubyProductImage(query) ?: continue
-                val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
-                // A known product with a failed CDN download is a network failure, not a missing photo.
-                if (saved != null) return saved
+                val imageUrls = queryTarshoubyProductImages(query)
+                if (imageUrls.isEmpty()) continue
+                // Try another image attached to the same exact product if its first CDN file is broken.
+                for (imageUrl in imageUrls.take(3)) {
+                    val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
+                    if (saved != null) return saved
+                }
+                // A product was found but its CDN files failed: this is not a permanent "no photo" result.
                 return null
             }
             MedicineImageStore.markMissed(app, cacheId)
@@ -122,7 +122,7 @@ internal suspend fun findTarshoubyPackagePhoto(
 }
 
 /** Search the pharmacy's own product API and accept only a strongly matching product name. */
-private suspend fun queryTarshoubyProductImage(query: String): String? = withContext(Dispatchers.IO) {
+private suspend fun queryTarshoubyProductImages(query: String): List<String> = withContext(Dispatchers.IO) {
     val payload = JSONObject()
         .put("q", query)
         .put("search", query)
@@ -135,7 +135,7 @@ private suspend fun queryTarshoubyProductImage(query: String): String? = withCon
         .put("price_from", JSONObject.NULL)
         .put("price_to", JSONObject.NULL)
         .put("page", 1)
-        .put("page_size", "24")
+        .put("page_size", "48")
         .put("sort", "")
         .put("attributes_ids", org.json.JSONArray())
         .put("vendor_ids", org.json.JSONArray())
@@ -153,8 +153,8 @@ private suspend fun queryTarshoubyProductImage(query: String): String? = withCon
 
     val connection = (URL(TARSHOUBY_SEARCH_ENDPOINT).openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
-        connectTimeout = 9000
-        readTimeout = 12000
+        connectTimeout = 4500
+        readTimeout = 7000
         doOutput = true
         setRequestProperty("Content-Type", "application/json; charset=utf-8")
         setRequestProperty("Accept", "application/json")
@@ -172,9 +172,8 @@ private suspend fun queryTarshoubyProductImage(query: String): String? = withCon
     }
 
     val products = JSONObject(response).optJSONObject("data")?.optJSONArray("products")
-        ?: return@withContext null
-    var bestUrl: String? = null
-    var bestScore = 0.0
+        ?: return@withContext emptyList()
+    val ranked = mutableListOf<Pair<Double, String>>()
     for (i in 0 until products.length()) {
         val product = products.optJSONObject(i) ?: continue
         val names = listOf(
@@ -183,24 +182,33 @@ private suspend fun queryTarshoubyProductImage(query: String): String? = withCon
             product.optString("name")
         ).filter { it.isNotBlank() }
         val score = names.maxOfOrNull { productNameScore(query, it) } ?: 0.0
-        if (score < 0.70 || score <= bestScore) continue
-        val candidate = productImageUrls(product).firstOrNull { it.startsWith(TARSHOUBY_CDN_PREFIX) }
-            ?: continue
-        bestScore = score
-        bestUrl = candidate
+        if (score < 0.60) continue
+        productImageUrls(product)
+            .filter { it.startsWith(TARSHOUBY_CDN_PREFIX) }
+            .forEach { ranked += score to it }
     }
-    bestUrl
+    ranked.sortedByDescending { it.first }.map { it.second }.distinct()
 }
 
 private fun productImageUrls(product: JSONObject): List<String> {
     val urls = mutableListOf<String>()
     product.optString("image").takeIf { it.isNotBlank() }?.let(urls::add)
+    product.optString("image_url").takeIf { it.isNotBlank() }?.let(urls::add)
+    product.optString("thumbnail_url").takeIf { it.isNotBlank() }?.let(urls::add)
     val images = product.optJSONArray("images")
     if (images != null) {
         for (i in 0 until images.length()) {
             val image = images.optJSONObject(i) ?: continue
             image.optString("url").takeIf { it.isNotBlank() }?.let(urls::add)
             image.optString("thumbnail").takeIf { it.isNotBlank() }?.let(urls::add)
+        }
+    }
+    val productImages = product.optJSONArray("product_images")
+    if (productImages != null) {
+        for (i in 0 until productImages.length()) {
+            val image = productImages.optJSONObject(i) ?: continue
+            image.optString("url").takeIf { it.isNotBlank() }?.let(urls::add)
+            image.optString("image").takeIf { it.isNotBlank() }?.let(urls::add)
         }
     }
     val variants = product.optJSONArray("product_variants")
@@ -224,10 +232,13 @@ private fun productNameScore(query: String, productName: String): Double {
     val queryTokens = medicineTokens(query)
     val productTokens = medicineTokens(productName)
     if (queryTokens.isEmpty() || productTokens.isEmpty()) return 0.0
+    // The leading commercial brand must match, but the remaining descriptive words may
+    // differ between the Egyptian catalogue and the pharmacy's product title.
     if (queryTokens.first() !in productTokens) return 0.0
 
-    val numbers = queryTokens.filter { it.any(Char::isDigit) }
-    if (numbers.any { it !in productTokens }) return 0.0
+    // Keep strength and pack counts strict while accepting attached units (e.g. 500 vs 500mg).
+    val numbers = queryTokens.filter { token -> token.any(Char::isDigit) }
+    if (numbers.any { number -> productTokens.none { it == number || it.startsWith(number) } }) return 0.0
 
     val matched = queryTokens.count { it in productTokens }
     return matched.toDouble() / queryTokens.size
