@@ -211,3 +211,14 @@ Last updated: 2026-11-29
 - Fixed: catalogue "show 20 more" replaced the list instead of extending it (offset paging); import now falls back to the network when the bundled CSV is missing/unreadable and tolerates missing optional columns and multi-line quoted fields.
 - NOT verified: this version was written without an Android SDK or internet. It has not been compiled or run. Push to a feature branch and wait for the Android CI to pass before merging.
 - The real drug-class text of the 27k catalogue could not be inspected, so section coverage must be checked on a device (open each section and look for empty or odd ones), then adjust the term lists in WebsiteMedicineTaxonomy.kt / MedicineClassifier.kt.
+
+## 2026-12-01 — correction: pharmacy website photos load online, not from APK assets
+
+- Corrected the v0.4.2 integration after review: the 23 Al-Abdellatif Altarshouby entries are curated product-variant CDN URL mappings, not a set of 23 files that should be bundled into the app.
+- `MedicinePackageImages.Match.url` now returns the original HTTPS CDN URL instead of converting it to `file:///android_asset/pharmacy_site_images/...`.
+- `MedicineImageWithSeal` already routes HTTPS models through `MedicineImageStore.obtain`: it downloads the image on demand, resizes it, and stores a private on-device copy. This is not a build-time download and does not put the image in the APK.
+- Updated `isPharmacySiteImage` to recognize the pharmacy CDN URL so source labels remain accurate.
+- Removed the build-time 23-photo download step from both debug and signed-release jobs, removed the requirement to package exactly 23 images, and changed signed-APK validation to fail if pharmacy-site image files are bundled.
+- Deleted the obsolete `tools/download_pharmacy_site_package_images.py` bundler and corrected `docs/MEDICINE_IMAGE_ATTRIBUTION.md`.
+- The 23 URLs cover only mapped product variants; they do not represent all medicines on the website or the whole catalogue. Unmapped products continue through the existing online fallback and labelled illustration behavior.
+- Current branch: `integrate/pharmacy-0.4.2-upload`. Verify Android debug build, signed release build, signature, and backend checks on the latest commit before any merge or update. No APK is approved for installation until those checks pass.
