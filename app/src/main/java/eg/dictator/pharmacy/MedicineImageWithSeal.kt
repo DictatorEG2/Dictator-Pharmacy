@@ -26,6 +26,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shows verified pharmacy package photos plus globally shared community contributions.
@@ -85,6 +86,12 @@ private suspend fun resolveStoredModel(context: Context, model: Any?): Any? {
 }
 
 private val tarshoubyLookupGate = Semaphore(6)
+private const val COMMUNITY_LOOKUP_TTL_MS = 2L * 60L * 1000L
+private val communityLookupCache = ConcurrentHashMap<String, Pair<Long, String?>>()
+
+internal fun invalidateCommunityMedicineImageLookup(rawName: String) {
+    communityLookupCache.remove(MedicineImageStore.nameId(rawName))
+}
 
 internal suspend fun findTarshoubyPackagePhoto(
     context: Context,
@@ -99,9 +106,17 @@ internal suspend fun findTarshoubyPackagePhoto(
         MedicineImageStore.delete(app, communityCacheId)
     }
     // Community-contributed photos take priority over website lookups and are shared globally.
+    if (!forceRefresh) MedicineImageStore.cached(app, communityCacheId)?.let { return it }
     try {
-        val sharedUrl = withContext(Dispatchers.IO) {
-            CommunityMedicineImageApi.findImageUrl(rawName)
+        val nowMs = System.currentTimeMillis()
+        val cachedLookup = communityLookupCache[cacheId]
+            ?.takeIf { nowMs - it.first < COMMUNITY_LOOKUP_TTL_MS }
+        val sharedUrl = if (cachedLookup != null) cachedLookup.second else {
+            val found = withContext(Dispatchers.IO) {
+                CommunityMedicineImageApi.findImageUrl(rawName)
+            }
+            communityLookupCache[cacheId] = nowMs to found
+            found
         }
         if (!sharedUrl.isNullOrBlank()) {
             MedicineImageStore.obtain(app, communityCacheId, sharedUrl)?.let { return it }
