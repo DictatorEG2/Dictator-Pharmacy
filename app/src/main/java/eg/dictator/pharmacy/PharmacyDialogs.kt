@@ -478,10 +478,11 @@ internal fun CustomerDebtsDialog(
                         Text("الإجمالي: %.2f • المدفوع: %.2f ج.م".format(d.totalAmount, d.paidAmount), color = Muted)
                         Text("المتبقي: %.2f ج.م".format(remaining), color = if (remaining > 0) Color(0xFFFFC36B) else Color(0xFF75C995), fontWeight = FontWeight.Bold)
                         entry.items.forEach { item -> Text("• ${item.medicineName} — ${item.quantity} × ${item.unitPrice}", color = Muted) }
+                        entry.payments.forEach { payment -> Text("دفعة: %.2f ج.م • %s".format(payment.amount, java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(payment.createdAt))), color = Muted, style = MaterialTheme.typography.labelSmall) }
                         Row {
                             TextButton(onClick = { prefilledCustomerName = d.customerName; adding = true }) { Text("إضافة أصناف للعميل") }
                             if (remaining > 0) TextButton(onClick = { selected = entry }) { Text("تسجيل دفعة") }
-                            TextButton(onClick = { onSettle(d.id) { result -> message = result.exceptionOrNull()?.message ?: "تم تسجيل التسوية بالكامل" } }) { Text("تم الدفع بالكامل") }
+                            if (remaining > 0) TextButton(onClick = { onSettle(d.id) { result -> message = result.exceptionOrNull()?.message ?: "تم تسجيل التسوية بالكامل" } }) { Text("تم الدفع بالكامل") }
                         }
                     }
                 }
