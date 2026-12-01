@@ -9,7 +9,8 @@ import java.net.URLEncoder
 
 data class RemoteMedicine(
     val id: String, val name: String, val category: String?, val barcode: String?,
-    val unit: String, val salePriceMinor: Long, val lowStockThreshold: Int, val quantity: Int
+    val unit: String, val salePriceMinor: Long, val lowStockThreshold: Int, val quantity: Int,
+    val imageUrl: String? = null
 )
 
 data class RemoteCustomer(
@@ -67,7 +68,8 @@ object PharmacyDataApi {
                 barcode = row.optString("barcode").takeIf { it.isNotBlank() && it != "null" },
                 unit = row.optString("unit", "piece"),
                 salePriceMinor = row.optLong("sale_price_minor"),
-                lowStockThreshold = row.optInt("low_stock_threshold"), quantity = row.optInt("stock_quantity")
+                lowStockThreshold = row.optInt("low_stock_threshold"), quantity = row.optInt("stock_quantity"),
+                imageUrl = row.optString("image_url").takeIf { it.startsWith("https://", ignoreCase = true) }
             )
         }
     }
