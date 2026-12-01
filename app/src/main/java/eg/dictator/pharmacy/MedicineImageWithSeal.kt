@@ -67,6 +67,8 @@ internal fun MedicineImageWithSeal(
 private const val TARSHOUBY_CDN_PREFIX = "https://cdn.supercommerce.io/tarshouby/uploads/"
 private const val TARSHOUBY_SEARCH_ENDPOINT =
     "https://api.alabdellatif-tarshouby.com/api/customer/products/search?enable_search_side_filters=1"
+private const val ALSAEED_SEARCH_ENDPOINT =
+    "https://elsaeedpharmacyeg.com/wp-json/wc/store/v1/products"
 
 private suspend fun resolveStoredModel(context: Context, model: Any?): Any? {
     if (model !is String) return model
@@ -108,9 +110,18 @@ internal suspend fun findTarshoubyPackagePhoto(
                     val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
                     if (saved != null) return saved
                 }
-                // A product was found but its CDN files failed: this is not a permanent "no photo" result.
-                return null
             }
+
+            // Second source: public WooCommerce product catalogue of Al-Saeed Pharmacies (Egypt).
+            // Only accept a closely matching product title and images hosted by the pharmacy itself.
+            for (query in variants) {
+                val imageUrls = queryAlSaeedProductImages(query)
+                for (imageUrl in imageUrls.take(2)) {
+                    val saved = MedicineImageStore.obtain(app, cacheId, imageUrl)
+                    if (saved != null) return saved
+                }
+            }
+
             MedicineImageStore.markMissed(app, cacheId)
             null
         } finally {
@@ -120,6 +131,43 @@ internal suspend fun findTarshoubyPackagePhoto(
         // Do not cache network/server failures as a missing product; retry next time online.
         null
     }
+}
+
+/** Public WooCommerce Store API fallback for real Egyptian medicine pack photos. */
+private suspend fun queryAlSaeedProductImages(query: String): List<String> = withContext(Dispatchers.IO) {
+    val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+    val connection = (URL("$ALSAEED_SEARCH_ENDPOINT?search=$encoded&per_page=24").openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 3500
+        readTimeout = 6000
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", "DictatorPharmacy/0.4.3 (medicine package lookup)")
+    }
+    val response = try {
+        val status = connection.responseCode
+        if (status !in 200..299) return@withContext emptyList()
+        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    } finally {
+        connection.disconnect()
+    }
+    val products = try { org.json.JSONArray(response) } catch (_: Exception) { return@withContext emptyList() }
+    val ranked = mutableListOf<Pair<Double, String>>()
+    for (i in 0 until products.length()) {
+        val product = products.optJSONObject(i) ?: continue
+        val name = product.optString("name")
+        val score = productNameScore(query, name)
+        if (score < 0.60) continue
+        val images = product.optJSONArray("images") ?: continue
+        for (j in 0 until images.length()) {
+            val image = images.optJSONObject(j) ?: continue
+            val candidate = image.optString("src").ifBlank { image.optString("thumbnail") }
+            val host = try { URL(candidate).host.lowercase() } catch (_: Exception) { "" }
+            if (candidate.startsWith("https://") && (host == "elsaeedpharmacyeg.com" || host.endsWith(".elsaeedpharmacyeg.com"))) {
+                ranked += score to candidate
+            }
+        }
+    }
+    ranked.sortedByDescending { it.first }.map { it.second }.distinct()
 }
 
 /** Search the pharmacy's own product API and accept only a strongly matching product name. */
