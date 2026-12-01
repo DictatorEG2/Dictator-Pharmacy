@@ -296,34 +296,6 @@ internal class PharmacyViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // ---- Offline photo download ----
-    private val mutableImagePrefetch = MutableStateFlow(ImagePrefetchState())
-    val imagePrefetch = mutableImagePrefetch.asStateFlow()
-    private var imagePrefetchJob: kotlinx.coroutines.Job? = null
-
-    fun startImagePrefetch(context: android.content.Context, wholeCatalogue: Boolean) {
-        if (imagePrefetchJob?.isActive == true) return
-        val appContext = context.applicationContext
-        imagePrefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            MedicineImagePrefetcher.run(appContext, dao, wholeCatalogue) { mutableImagePrefetch.value = it }
-        }
-    }
-
-    fun stopImagePrefetch() {
-        imagePrefetchJob?.cancel()
-        mutableImagePrefetch.value = mutableImagePrefetch.value.copy(running = false)
-    }
-
-    fun refreshStoredImageCount(context: android.content.Context) {
-        val appContext = context.applicationContext
-        viewModelScope.launch {
-            val count = withContext(Dispatchers.IO) { MedicineImageStore.storedCount(appContext) }
-            if (!mutableImagePrefetch.value.running) {
-                mutableImagePrefetch.value = mutableImagePrefetch.value.copy(storedOnDevice = count)
-            }
-        }
-    }
-
     val referenceMedicineCount = dao.observeReferenceCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val referencePageIndex = referencePage.asStateFlow()
