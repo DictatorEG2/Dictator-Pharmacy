@@ -123,7 +123,7 @@ jobs:
           retention-days: 7
 
   worker-deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -197,7 +197,7 @@ jobs:
         run: npx --yes wrangler@4 deploy --config backend/wrangler.toml
 
   publish-release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [assemble, backend-check, signing-validation, worker-deploy]
     runs-on: ubuntu-latest
     permissions:
