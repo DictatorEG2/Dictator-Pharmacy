@@ -212,7 +212,8 @@ internal class PharmacyViewModel(
                             paidAmount = sale.paidMinor / 100.0,
                             createdAt = sale.createdAt * 1000L,
                             updatedAt = System.currentTimeMillis(),
-                            remoteSaleId = sale.id
+                            remoteSaleId = sale.id,
+                            createdByDeviceName = sale.createdByDeviceName
                         )
                     )
                     dao.clearDebtItems(debtId)
