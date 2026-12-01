@@ -785,7 +785,7 @@ private fun PharmacyScreen(vm: PharmacyViewModel, session: SecureSessionStore.Se
         initialImageUri = selectedReference?.let { MedicinePackageImages.forReference(context, it) },
         onDismiss = { showAdd = false; selectedReference = null },
         onSave = { name, category, price, quantity, imageUri, done ->
-            vm.addMedicine(name, category, price, quantity, imageUri, done)
+            vm.addMedicine(context, name, category, price, quantity, imageUri, done)
         }
     )
 
