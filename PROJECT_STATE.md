@@ -253,3 +253,14 @@ Last updated: 2026-11-29
 - Added `tools/test_tarshouby_product_api.py` and made backend validation run a live API smoke test for the exact Panadol Joint package and a real pharmacy CDN image before the APK can pass CI.
 - Version advanced to 0.4.3 / versionCode 16. Do not publish unless the live API smoke test, Android debug build, signed release build, signature validation, and backend tests all pass.
 - Physical-device verification is still required to confirm the pharmacy API and CDN both respond successfully from Android networks and the image renders in catalogue cards/details.
+
+
+## 2026-12-01 — follow-up: medicine photo loading and lookup coverage
+
+- Removed the visible “صورة العبوة غير متاحة على موقع الطرشوبي” message. While a lookup is running the card shows a small progress indicator; after a genuine miss it leaves the photo area quiet rather than displaying an error sentence.
+- Increased bounded concurrent Tarshouby lookups from 3 to 6, shortened API connection/read timeouts, and increased the requested result page size from 24 to 48 to reduce queued waits and improve candidate coverage.
+- Matching still requires the leading commercial brand token and all numeric strength/pack tokens, while tolerating attached units such as 500mg versus 500. The score threshold was relaxed from 0.70 to 0.60 only after those safeguards.
+- The resolver now examines more supported image fields, ranks all matching package-image candidates, and tries up to three CDN images if an earlier file is broken. A found product with failed CDN downloads is not permanently recorded as a missing product.
+- Reduced image-download timeouts and bumped the name-cache namespace so old negative lookup entries do not block the improved matcher.
+- No third-party or generated images were introduced. A medicine absent from the Tarshouby catalogue, or whose exact strength/pack is not listed there, still needs another explicitly approved real-package source or a verified mapping; do not show a different medicine's pack merely to fill the space.
+- Changes are on branch `fix/medicine-photo-coverage-speed`; Android build and signed-release validation must pass before merge or publication. Device testing remains necessary to measure actual speed and photo coverage on the user's network.
