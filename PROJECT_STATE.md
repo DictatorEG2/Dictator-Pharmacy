@@ -285,3 +285,22 @@ Last updated: 2026-11-29
 - Corrected the regex to the same whitespace matcher used by the shared authentication path (`\\s+`). This is a Worker-only fix; no APK update is needed for this specific defect.
 - Branch: `fix/enrollment-status-auth-header`; commit: `007b31c855ba04f6f1435a154bc313c426ee8cae`.
 - Required validation: backend CI, then deploy the updated Cloudflare Worker. Verify the live `/v1/enrollment/status` endpoint accepts a standard `Authorization: Bearer <token>` header and returns the device status. Do not call this fixed in production until deployment and a real employee approval test pass.
+
+
+## 2026-12-01 — Shared debts, staff catalogue additions, image sync, and refresh
+
+### Implemented on branch `feat/shared-debts-staff-stock-refresh`
+- Customer-linked sales are synchronized even when fully paid, so the manager can see customer name, purchased items, total, paid amount, remaining balance, and payment entries rather than silently omitting settled customer invoices.
+- Sale and debt records carry the creating device name; manager invoice and debt views display who recorded the operation.
+- Customer debt view supports name search.
+- Adding medicines to an existing debt appends new sale items to the same remote invoice, updates its total and remaining balance, and deducts stock atomically; it does not create a second debt record.
+- Staff can add a medicine from the medicine-reference catalogue and receive its opening stock; manual inventory adjustments remain manager-only.
+- Medicine photos selected from a device are resized/compressed to JPEG (maximum 350 KB) and uploaded to the pharmacy's D1-backed image store. The resulting HTTPS image URL is synchronized to all devices. Public image reads are limited to unguessable medicine UUID paths; uploads require an authenticated pharmacy device.
+- Added a small top-bar refresh control to synchronize the cloud medicine catalogue and customer sales/debts without restarting the app.
+- Added Android Room migration 14→15 for sale/debt operator names and D1 migration `0007_shared_medicine_images.sql`.
+
+### Deployment and verification
+- This branch is not yet merged or deployed. Android APK build and Worker checks must pass before merge.
+- After merge, run the repository's `android-build.yml` workflow on `main` with `deploy_worker=true` to apply D1 migration 0007 and deploy the Worker.
+- Existing photos that were previously stored only as device-local `content://` URIs are not automatically uploaded by the migration; reselect them through the updated add-medicine flow when replacing/adding the medicine photo.
+- Verify on two devices: employee creates a debt, manager refreshes and sees customer/items/paid/due/operator; append an item to the same debt and confirm total/stock; employee adds a catalogue medicine; upload a photo and confirm it loads on the manager device.
