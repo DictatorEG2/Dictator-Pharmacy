@@ -231,3 +231,13 @@ Last updated: 2026-11-29
 - Existing section filters still query precomputed classification rows, so browsing does not scan all catalogue text on every tap. Reclassification runs once after the classifier version changes.
 - Android CI must confirm compilation. Actual catalogue coverage still requires reviewing the rendered results on a device; no claim is made that every mapping is now clinically perfect.
 
+
+
+## 2026-12-01 — 0.4.2 integration merged
+- PR #17 was squash-merged to main as `4222517fbb3d92fc838bb4e4c96b33558c8ce22c`; follow-up cleanup commit `a6ac8db33ab959e744cb17fea8cf54d61328c100` removed the obsolete standalone release workflow, which still expected the retired bundled pharmacy-photo downloader.
+- Removed the one-time archive extraction workflow and its trigger file after the uploaded ZIP had already been extracted; this prevents recurring false failures when the ZIP is absent.
+- The Android workflow's production D1 migration/Worker deployment and GitHub Release jobs now require manual `workflow_dispatch` on main. A normal merge/push runs validation only; it does not intentionally publish a release or deploy through that workflow.
+- Latest main Android validation run: 46625713777 (pending at checkpoint). Earlier run 46621687349 on the same application code passed debug build, signed APK validation and backend tests; exact latest main commit still needs final green checks.
+- Cloudflare's separate Workers Builds GitHub App reported a failed build (build ID `d19b9646-91b2-4aec-a47e-fc38522f419d`). Its detailed build log is not exposed through GitHub checks; inspect the Cloudflare build page before changing that integration. Do not infer that the GitHub Worker deployment job failed; it was skipped by design on PR/push.
+- No APK Release has been published by this integration. Do not ask the user to install an APK until the latest signed validation completes and the release is intentionally dispatched.
+- Category matching now combines the reference catalogue's therapeutic class and uses fields and stores results in Room. This remains text-based catalogue classification, not a clinically verified classification of every drug; audit real catalogue samples and section counts before claiming complete accuracy.
