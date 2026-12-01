@@ -869,7 +869,7 @@ private fun ReferenceMedicineProductCard(
                     maxLines = 1
                 )
                 Text(
-                    reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "السعر غير متاح",
+                    reference.priceEgp?.let { "السعر المرجعي: %.2f ج.م".format(it) } ?: "السعر المرجعي غير متاح",
                     color = Blue,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall
@@ -904,7 +904,7 @@ private fun ReferenceMedicineProductCard(
                     Text(reference.commercialNameAr.ifBlank { reference.commercialNameEn }, color = Color(0xFF172B36), fontWeight = FontWeight.Bold)
                     Text(reference.commercialNameEn, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     Text(reference.manufacturer, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    Text(reference.priceEgp?.let { "%.2f ج.م".format(it) } ?: "السعر غير متاح", color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    Text(reference.priceEgp?.let { "السعر المرجعي: %.2f ج.م".format(it) } ?: "السعر المرجعي غير متاح", color = Blue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                     Text(if (existingMedicine != null) "في مخزونك: ${existingMedicine.quantity}" else "غير مضاف للمخزون", color = if (existingMedicine != null) Blue else Muted, style = MaterialTheme.typography.labelSmall)
                     if (MedicinePackageImages.isPharmacySiteImage(packageImage)) {
                         Text("صورة من موقع الطرشوبي", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
