@@ -238,7 +238,11 @@ private fun productNameScore(query: String, productName: String): Double {
 
     // Keep strength and pack counts strict while accepting attached units (e.g. 500 vs 500mg).
     val numbers = queryTokens.filter { token -> token.any(Char::isDigit) }
-    if (numbers.any { number -> productTokens.none { it == number || it.startsWith(number) } }) return 0.0
+    if (numbers.any { number ->
+            productTokens.none { token ->
+                token == number || (token.startsWith(number) && token.getOrNull(number.length)?.isDigit() != true)
+            }
+        }) return 0.0
 
     val matched = queryTokens.count { it in productTokens }
     return matched.toDouble() / queryTokens.size
