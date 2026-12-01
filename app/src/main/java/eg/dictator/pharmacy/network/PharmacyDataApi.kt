@@ -19,7 +19,8 @@ data class RemoteCustomer(
 data class RemoteSale(
     val id: String, val invoiceNumber: String?, val status: String,
     val totalMinor: Long, val paidMinor: Long, val dueMinor: Long,
-    val refundedMinor: Long, val createdAt: Long, val customerName: String?
+    val refundedMinor: Long, val createdAt: Long, val customerName: String?,
+    val createdByDeviceName: String? = null
 )
 
 data class RemoteTopSelling(
@@ -172,7 +173,8 @@ object PharmacyDataApi {
                 paidMinor = row.optLong("paid_minor").coerceAtMost(row.optLong("net_total_minor", row.optLong("total_minor"))), dueMinor = row.optLong("due_minor"),
                 refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
-                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+                createdByDeviceName = row.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -188,7 +190,8 @@ object PharmacyDataApi {
             dueMinor = result.optLong("due_minor"),
             refundedMinor = result.optLong("refunded_minor"),
             createdAt = result.optLong("created_at"),
-            customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+            customerName = result.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+            createdByDeviceName = result.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
         )
         val itemRows = result.optJSONArray("items") ?: JSONArray()
         val items = (0 until itemRows.length()).mapNotNull { i ->
@@ -229,7 +232,8 @@ object PharmacyDataApi {
                 dueMinor = row.optLong("due_minor"),
                 refundedMinor = row.optLong("refunded_minor"),
                 createdAt = row.optLong("created_at"),
-                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" }
+                customerName = row.optString("customer_name").takeIf { it.isNotBlank() && it != "null" },
+                createdByDeviceName = row.optString("device_name").takeIf { it.isNotBlank() && it != "null" }
             )
             val itemRows = row.optJSONArray("items") ?: JSONArray()
             val items = (0 until itemRows.length()).mapNotNull { itemIndex ->
