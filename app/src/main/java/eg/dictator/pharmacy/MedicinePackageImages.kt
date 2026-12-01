@@ -17,11 +17,10 @@ internal object MedicinePackageImages {
         val accepts: (String) -> Boolean = { true },
         val externalUrl: String? = null
     ) {
-        val url: String get() = externalUrl?.let { source ->
-            if (source.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/")) {
-                "file:///android_asset/pharmacy_site_images/${source.substringAfterLast('/').substringBefore('?')}"
-            } else source
-        } ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
+        // Pharmacy CDN images stay as HTTPS URLs. MedicineImageWithSeal downloads
+        // them on demand and MedicineImageStore keeps a private on-device cached copy.
+        val url: String get() = externalUrl
+            ?: "https://commons.wikimedia.org/wiki/Special:FilePath/${file.replace(" ", "%20")}?width=512"
     }
 
     private val matches = listOf(
@@ -170,7 +169,7 @@ internal object MedicinePackageImages {
         image?.startsWith("file:///android_asset/medicine_images/") == true
 
     fun isPharmacySiteImage(image: String?): Boolean =
-        image?.startsWith("file:///android_asset/pharmacy_site_images/") == true
+        image?.startsWith("https://cdn.supercommerce.io/tarshouby/uploads/") == true
 
     fun isBulkImage(image: String?): Boolean =
         image?.startsWith("file:///android_asset/$BULK_DIR/") == true
